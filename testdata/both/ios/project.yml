@@ -1,0 +1,21 @@
+name: Client
+options:
+  bundleIdPrefix: com.example
+configs:
+  Debug: debug
+  Internal: release
+  Release: release
+targets:
+  Client:
+    type: application
+    platform: iOS
+    sources: [Client]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.client
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.example.client.debug
+        Internal:
+          PRODUCT_BUNDLE_IDENTIFIER: com.example.client.internal

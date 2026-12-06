@@ -1,0 +1,57 @@
+# Release builds: `git tag vX.Y.Z && git push --tags` runs .github/workflows/release.yml, which runs this.
+# Local dry run: goreleaser release --snapshot --clean
+version: 2
+project_name: tie
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - main: ./cmd/tie
+    binary: tie
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [README.md, LICENSE, tie.schema.json]
+
+release:
+  github:
+    owner: davidamunga
+    name: tie
+  # tie.json's "$schema" points at releases/latest/download/tie.schema.json.
+  extra_files:
+    - glob: tie.schema.json
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+# brew install davidamunga/tap/tie
+homebrew_casks:
+  - name: tie
+    repository:
+      owner: davidamunga
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/davidamunga/tie
+    description: One source at the repo root for what a native iOS app and a native Android app share.
+    # The binary isn't signed or notarized: clear the quarantine flag so macOS will run it.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tie"]
+          end

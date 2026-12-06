@@ -1,0 +1,123 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/davidamunga/tie/internal/config"
+	"github.com/davidamunga/tie/internal/doctor"
+	"github.com/davidamunga/tie/internal/gen"
+	"github.com/davidamunga/tie/internal/manifest"
+)
+
+// A generator is one tie command that writes files: versions, strings or icons.
+type generator struct {
+	name     string // the command, and the owner recorded in the manifest
+	enabled  func(*config.Config) bool
+	generate func(*config.Config) ([]gen.Output, error)
+}
+
+// generators are the commands that write files. Each release adds one.
+var generators []generator
+
+func doctorCmd(args []string) error {
+	var c common
+	fs := newFlags("doctor", &c)
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(c.config)
+	checks := doctor.Checks(cfg, err)
+	if c.json {
+		if err := doctor.PrintJSON(stdout, checks); err != nil {
+			return err
+		}
+	} else {
+		doctor.Print(stdout, checks)
+	}
+	if doctor.Failed(checks) {
+		return errSilent
+	}
+	return nil
+}
+
+func checkCmd(args []string) error {
+	var c common
+	fs := newFlags("check", &c)
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(c.config)
+	if err != nil {
+		return err
+	}
+	m, err := manifest.Load(cfg.Root)
+	if err != nil {
+		return err
+	}
+
+	var changes []gen.Change
+	ran := 0
+	known := map[string]bool{}
+	for _, g := range generators {
+		known[g.name] = true
+		if !g.enabled(cfg) {
+			continue
+		}
+		ran++
+		outs, err := g.generate(cfg)
+		if err != nil {
+			return fmt.Errorf("%s: %w", g.name, err)
+		}
+		cs, err := gen.Run(cfg.Root, m, g.name, outs, gen.Options{Check: true})
+		if err != nil {
+			return err
+		}
+		changes = append(changes, cs...)
+	}
+	// Files a newer tie wrote, with a command this one doesn't have.
+	for _, p := range config.SortedKeys(m.Files) {
+		if owner := m.Files[p].Owner; !known[owner] {
+			changes = append(changes, gen.Change{Path: p, Status: gen.Extra, Owner: owner,
+				Detail: fmt.Sprintf("written by tie %s, which this tie (%s) doesn't have", owner, versionString()),
+				Fix:    "upgrade tie (brew upgrade tie)"})
+		}
+	}
+
+	failed := slices.DeleteFunc(slices.Clone(changes), func(c gen.Change) bool { return !c.Failed() })
+	if c.json {
+		if err := printJSON(struct {
+			OK    bool         `json:"ok"`
+			Files []gen.Change `json:"files"`
+		}{len(failed) == 0, nonNilChanges(changes)}); err != nil {
+			return err
+		}
+	} else {
+		switch {
+		case len(failed) > 0:
+			for _, ch := range failed {
+				fmt.Fprintf(stdout, "✗ %s  %s", ch.Path, ch.Status)
+				if ch.Detail != "" {
+					fmt.Fprintf(stdout, ": %s", ch.Detail)
+				}
+				fmt.Fprintf(stdout, "\n  → %s\n", ch.Fix)
+			}
+			fmt.Fprintf(stdout, "\n%d of %d generated files out of date.\n", len(failed), len(changes))
+		case ran == 0:
+			fmt.Fprintln(stdout, "✓ nothing to check: tie.json has no versions, strings or icons yet")
+		default:
+			fmt.Fprintf(stdout, "✓ %d generated files up to date\n", len(changes))
+		}
+	}
+	if len(failed) > 0 {
+		return errSilent
+	}
+	return nil
+}
+
+func nonNilChanges(c []gen.Change) []gen.Change {
+	if c == nil {
+		return []gen.Change{}
+	}
+	return c
+}

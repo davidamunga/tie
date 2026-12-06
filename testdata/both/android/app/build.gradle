@@ -1,0 +1,23 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.client'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.example.client"
+        minSdk 26
+        targetSdk 35
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+}

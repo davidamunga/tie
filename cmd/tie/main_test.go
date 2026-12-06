@@ -1,0 +1,272 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/davidamunga/tie/internal/config"
+	"github.com/davidamunga/tie/internal/manifest"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+// tie runs the CLI in dir and returns its output and error.
+func tie(t *testing.T, dir string, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	stdout, stderr = &out, &out
+	getwd = func() (string, error) { return dir, nil }
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		os.Chdir(wd)
+		stdout, stderr, getwd = os.Stdout, os.Stderr, os.Getwd
+	}()
+	err := run(args)
+	return out.String(), err
+}
+
+// fixture copies testdata/<name> to a temporary folder.
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	src := filepath.Join("..", "..", "testdata", name)
+	dst := t.TempDir()
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+func golden(t *testing.T, name string, got []byte) {
+	t.Helper()
+	p := filepath.Join("testdata", name)
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatalf("%v (run go test ./cmd/tie -update to create it)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("%s differs (run go test ./cmd/tie -update if the change is right):\ngot:\n%s\nwant:\n%s", p, got, want)
+	}
+}
+
+func TestInitFixtures(t *testing.T) {
+	for _, name := range []string{"ios-only", "android-only", "both"} {
+		t.Run(name, func(t *testing.T) {
+			dir := fixture(t, name)
+			out, err := tie(t, dir, "init")
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "tie.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden(t, "init/"+name+".json", data)
+			if !strings.Contains(out, "Next: tie doctor") {
+				t.Errorf("output doesn't say what's next:\n%s", out)
+			}
+
+			// What init wrote passes doctor and check.
+			if out, err := tie(t, dir, "doctor"); err != nil {
+				t.Errorf("doctor after init: %v\n%s", err, out)
+			}
+			if out, err := tie(t, dir, "check"); err != nil || !strings.Contains(out, "nothing to check") {
+				t.Errorf("check after init: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+func TestInitRefusesToOverwrite(t *testing.T) {
+	dir := fixture(t, "ios-only")
+	if _, err := tie(t, dir, "init"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := tie(t, dir, "init")
+	if err == nil || !strings.Contains(err.Error(), "--add") {
+		t.Fatalf("second init: %v", err)
+	}
+}
+
+func TestInitDryRunWritesNothing(t *testing.T) {
+	dir := fixture(t, "both")
+	out, err := tie(t, dir, "init", "--dry-run", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Written bool
+		Config  config.Config
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if res.Written || res.Config.Apps["client"].Android == nil {
+		t.Errorf("result: %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tie.json")); !os.IsNotExist(err) {
+		t.Error("--dry-run wrote tie.json")
+	}
+}
+
+func TestInitNothingFound(t *testing.T) {
+	_, err := tie(t, t.TempDir(), "init")
+	if err == nil || !strings.Contains(err.Error(), "found no iOS or Android app") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A repo that starts with one platform and adds the other later.
+func TestInitAddPlatform(t *testing.T) {
+	dir := fixture(t, "both")
+	if _, err := tie(t, dir, "init", "--android", "missing"); err == nil {
+		t.Fatal("--android with a missing path should fail")
+	}
+	// Start iOS-only: write the tie.json init would, without Android.
+	if _, err := tie(t, dir, "init"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(filepath.Join(dir, "tie.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := cfg.Apps["client"]
+	app.Android = nil
+	cfg.Apps["client"] = app
+	data, _ := cfg.Marshal()
+	os.WriteFile(filepath.Join(dir, "tie.json"), data, 0o644)
+
+	out, err := tie(t, dir, "init", "--add", "android")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cfg, err = config.Load(filepath.Join(dir, "tie.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cfg.Apps["client"]; a.IOS == nil || a.Android == nil || a.Android.Path != "android/app" {
+		t.Fatalf("after --add android: %+v", cfg.Apps)
+	}
+
+	if _, err := tie(t, dir, "init", "--add", "android"); err == nil || !strings.Contains(err.Error(), "already has Android apps") {
+		t.Fatalf("adding twice: %v", err)
+	}
+	var ue usageError
+	if _, err := tie(t, dir, "init", "--add", "web"); !errors.As(err, &ue) {
+		t.Fatalf("--add web: %v", err)
+	}
+}
+
+func TestDoctorFindsProblems(t *testing.T) {
+	dir := t.TempDir()
+	out, err := tie(t, dir, "doctor")
+	if !errors.Is(err, errSilent) || !strings.Contains(out, "run tie init") {
+		t.Fatalf("no tie.json: %v\n%s", err, out)
+	}
+
+	os.WriteFile(filepath.Join(dir, "tie.json"), []byte(`{"version": 1, "apps": {"client": {
+		"ios": {"id": "com.example.client", "path": "ios/Client"},
+		"android": {"id": "com.example.client", "path": "android/app"}}}}`), 0o644)
+	os.MkdirAll(filepath.Join(dir, "android", "app"), 0o755)
+	out, err = tie(t, dir, "doctor", "--json")
+	if !errors.Is(err, errSilent) {
+		t.Fatalf("err = %v", err)
+	}
+	var res struct {
+		OK     bool
+		Checks []struct{ Status, Name, Detail, Fix string }
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if res.OK {
+		t.Error("ok should be false")
+	}
+	var fails []string
+	for _, c := range res.Checks {
+		if c.Status == "fail" {
+			fails = append(fails, c.Name+": "+c.Detail)
+			if c.Fix == "" {
+				t.Errorf("%s has no fix", c.Name)
+			}
+		}
+	}
+	want := []string{"client ios: path ios/Client doesn't exist", "client android: android/app has no build.gradle(.kts)"}
+	if strings.Join(fails, "\n") != strings.Join(want, "\n") {
+		t.Errorf("failures:\n%s\nwant:\n%s", strings.Join(fails, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCheckReportsFilesFromANewerTie(t *testing.T) {
+	dir := fixture(t, "android-only")
+	if _, err := tie(t, dir, "init"); err != nil {
+		t.Fatal(err)
+	}
+	m := manifest.New()
+	m.Files["app/src/main/res/values/tie_strings.xml"] = manifest.Entry{Owner: "strings", Hash: "sha256:x"}
+	if err := m.Save(dir, "9.9.9"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := tie(t, dir, "check")
+	if !errors.Is(err, errSilent) || !strings.Contains(out, "upgrade tie") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestCheckBadConfig(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "tie.json"), []byte(`{"version": 1, "apps": {}, "icon": {}}`), 0o644)
+	_, err := tie(t, dir, "check")
+	if err == nil || !strings.Contains(err.Error(), `unknown key "icon"`) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUsage(t *testing.T) {
+	var ue usageError
+	for _, args := range [][]string{{"bogus"}, {"check", "--nope"}, {"doctor", "extra"}} {
+		if _, err := tie(t, t.TempDir(), args...); !errors.As(err, &ue) {
+			t.Errorf("%v: err = %v, want a usage error", args, err)
+		}
+	}
+	out, err := tie(t, t.TempDir(), "help")
+	if err != nil || !strings.Contains(out, "tie init") {
+		t.Errorf("help: %v\n%s", err, out)
+	}
+	out, err = tie(t, t.TempDir(), "version", "--json")
+	if err != nil || !strings.Contains(out, `"version"`) {
+		t.Errorf("version --json: %v\n%s", err, out)
+	}
+}

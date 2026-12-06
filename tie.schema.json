@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/davidamunga/tie/releases/latest/download/tie.schema.json",
+  "title": "tie.json",
+  "description": "Which apps tie manages, and where their shared sources and generated files are. Every path is relative to tie.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "apps"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1, "description": "The tie.json format version." },
+    "apps": {
+      "type": "object",
+      "description": "The apps, by name. Each has iOS, Android or both.",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "ios": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "path"],
+            "properties": {
+              "id": { "type": "string", "description": "The bundle id, without a configuration's suffix." },
+              "path": { "type": "string", "description": "The app's folder; Version.xcconfig is written here." },
+              "assets": { "type": "string", "description": "The app's Assets.xcassets, where icons are written." },
+              "configurations": {
+                "type": "object",
+                "description": "Xcode build configurations, by name.",
+                "additionalProperties": { "$ref": "#/$defs/build" }
+              }
+            }
+          },
+          "android": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "path"],
+            "properties": {
+              "id": { "type": "string", "description": "The applicationId, without a build type's suffix." },
+              "path": { "type": "string", "description": "The app module's folder (the one with build.gradle.kts)." },
+              "buildTypes": {
+                "type": "object",
+                "description": "Gradle build types, by name.",
+                "additionalProperties": { "$ref": "#/$defs/build" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "strings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "base"],
+      "properties": {
+        "source": { "type": "string", "description": "The folder of i18next v4 files: <locale>/<area>.json." },
+        "base": { "type": "string", "description": "The locale every other locale falls back to, e.g. en-US." },
+        "ios": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["out"],
+          "properties": {
+            "out": { "type": "string" },
+            "format": { "enum": ["xcstrings", "strings"] },
+            "table": { "type": "string", "description": "The strings table name. Default: Tie." }
+          }
+        },
+        "android": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["out"],
+          "properties": {
+            "out": { "type": "string", "description": "A res folder." },
+            "file": { "type": "string", "description": "The file name in each values folder. Default: tie_strings.xml." }
+          }
+        }
+      }
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": { "type": "string", "description": "versions.json, or \"changesets\" for versions/<app>-<platform>/package.json." }
+      }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": { "type": "string", "description": "The folder with <app>.png and optional <app>/ layers." },
+        "badges": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "color"],
+            "properties": {
+              "label": { "type": "string" },
+              "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idSuffix": { "type": "string", "description": "Added to the id for this build, e.g. .debug." },
+        "badge": { "type": "string", "description": "A name from icons.badges." }
+      }
+    }
+  }
+}

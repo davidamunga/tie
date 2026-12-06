@@ -1,0 +1,19 @@
+{
+  "$schema": "https://github.com/davidamunga/tie/releases/latest/download/tie.schema.json",
+  "version": 1,
+  "apps": {
+    "notes": {
+      "ios": {
+        "id": "com.example.notes",
+        "path": "Notes",
+        "assets": "Notes/Assets.xcassets",
+        "configurations": {
+          "Debug": {
+            "idSuffix": ".debug"
+          },
+          "Release": {}
+        }
+      }
+    }
+  }
+}

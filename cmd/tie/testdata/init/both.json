@@ -1,0 +1,32 @@
+{
+  "$schema": "https://github.com/davidamunga/tie/releases/latest/download/tie.schema.json",
+  "version": 1,
+  "apps": {
+    "client": {
+      "ios": {
+        "id": "com.example.client",
+        "path": "ios/Client",
+        "assets": "ios/Client/Resources/Assets.xcassets",
+        "configurations": {
+          "Debug": {
+            "idSuffix": ".debug"
+          },
+          "Internal": {
+            "idSuffix": ".internal"
+          },
+          "Release": {}
+        }
+      },
+      "android": {
+        "id": "com.example.client",
+        "path": "android/app",
+        "buildTypes": {
+          "debug": {
+            "idSuffix": ".debug"
+          },
+          "release": {}
+        }
+      }
+    }
+  }
+}
