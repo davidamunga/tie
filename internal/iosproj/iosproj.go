@@ -35,6 +35,14 @@ type Project struct {
 	ConfigFiles map[string]string
 	// Scanned is true when the project was read with a text scan (Tuist), so it may miss things.
 	Scanned bool
+
+	// DevelopmentRegion is the project's base language ("en" unless it says otherwise).
+	DevelopmentRegion string
+	// KnownRegions and FileNames come from the .xcodeproj: for XcodeGen and Tuist, the one they
+	// generated, when it's there (Generated is then its path). Without one, both are nil.
+	KnownRegions []string
+	FileNames    []string
+	Generated    string
 }
 
 type TargetType string
@@ -111,6 +119,7 @@ func Open(file string, kind Kind) (*Project, error) {
 			return nil, err
 		}
 		p.Targets = fromPbxproj(proj)
+		p.DevelopmentRegion, p.KnownRegions, p.FileNames = proj.DevelopmentRegion, proj.KnownRegions, proj.FileNames
 		p.ConfigFiles = map[string]string{}
 		for _, c := range proj.Configs {
 			if c.BaseConfig != "" {
@@ -124,8 +133,12 @@ func Open(file string, kind Kind) (*Project, error) {
 		}
 		p.Source = string(data)
 		p.Targets = fromXcodeGen(p.Source)
+		doc := parseYAML(p.Source)
+		p.DevelopmentRegion, _ = doc.get("options", "developmentLanguage").(string)
+		name, _ := doc.get("name").(string)
+		p.readGenerated(name)
 		p.ConfigFiles = map[string]string{}
-		if files, ok := parseYAML(p.Source).get("configFiles").(*ymap); ok {
+		if files, ok := doc.get("configFiles").(*ymap); ok {
 			for _, k := range files.keys {
 				if v, ok := files.vals[k].(string); ok {
 					p.ConfigFiles[k] = v
@@ -140,10 +153,44 @@ func Open(file string, kind Kind) (*Project, error) {
 		p.Source = string(data)
 		p.Targets = fromTuist(p.Source)
 		p.Scanned = true
+		if m := tuistRegion.FindStringSubmatch(p.Source); m != nil {
+			p.DevelopmentRegion = m[1]
+		}
+		name := ""
+		if m := tuistName.FindStringSubmatch(p.Source); m != nil {
+			name = m[1]
+		}
+		p.readGenerated(name)
 	default:
 		return nil, fmt.Errorf("unknown project kind %q", kind)
 	}
+	if p.DevelopmentRegion == "" {
+		p.DevelopmentRegion = "en"
+	}
 	return p, nil
+}
+
+var tuistRegion = regexp.MustCompile(`developmentRegion:\s*"([^"]+)"`)
+
+// readGenerated reads the regions and files of the .xcodeproj that XcodeGen or Tuist generated,
+// named after the project, or the only one in its folder.
+func (p *Project) readGenerated(name string) {
+	path := filepath.Join(p.Dir, name+".xcodeproj")
+	if _, err := os.Stat(path); name == "" || err != nil {
+		found, _ := filepath.Glob(filepath.Join(p.Dir, "*.xcodeproj"))
+		if len(found) != 1 {
+			return
+		}
+		path = found[0]
+	}
+	proj, err := pbxproj.Open(path)
+	if err != nil {
+		return
+	}
+	p.Generated, p.KnownRegions, p.FileNames = path, proj.KnownRegions, proj.FileNames
+	if p.DevelopmentRegion == "" {
+		p.DevelopmentRegion = proj.DevelopmentRegion
+	}
 }
 
 // KindOf says what kind of project file path is, from its name.

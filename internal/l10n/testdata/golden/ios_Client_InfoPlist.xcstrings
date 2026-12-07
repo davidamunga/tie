@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "en-US",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To show you on calls."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -10,13 +10,8 @@ watches the running app.
 
 ## Status
 
-`tie init`, `tie doctor`, `tie check` and `tie versions` work today. Each next release adds one
-command:
-
-| Command | Writes |
-|---|---|
-| `tie strings` | `.xcstrings` and `strings.xml` from i18next JSON |
-| `tie icons` | every icon size, and debug/beta badged icons |
+`tie init`, `tie doctor`, `tie check`, `tie versions` and `tie strings` work today. Next:
+`tie icons`, which writes every icon size and debug/beta badged icons.
 
 ## Install
 
@@ -79,6 +74,59 @@ A version set anywhere else silently wins over tie's: a target's build settings 
 `Info.plist`, an `.xcconfig` the target includes, `versionCode`/`versionName` in `build.gradle`,
 or a convention plugin in `build-logic`. `tie check` fails on each one, with the line and the fix.
 App extensions are checked with their app, since their version must match it.
+
+### Strings
+
+One set of strings for both platforms, in [i18next](https://www.i18next.com) v4 JSON (the
+format web apps use), a folder per locale and a file per area:
+
+```
+strings/
+  en-US/calls.json        {"calls": {"title": "Calls", "room": {"joined": "{{name}} joined"}}}
+  pl/calls.json           only the keys it translates; the rest fall back to en-US
+  comments/calls.json     {"calls.title": "The tab's title"}: for translators
+  keys/android.json       {"calls.title": "calls_tab_title"}: a name other than calls_title
+  keys/ios.json           {"calls.title": "Calls"}: an iOS key other than calls.title
+```
+
+```json
+"strings": {
+  "source": "strings",
+  "base": "en-US",
+  "ios": { "out": "ios/Shared/Resources" },
+  "android": { "out": "android/ui/src/main/res" }
+}
+```
+
+`tie strings` writes:
+
+- iOS: `Tie.xcstrings`, a String Catalog with every locale, plural and comment. Xcode saves it
+  exactly as tie writes it, so opening it changes nothing. Code reads it with
+  `tableName: "Tie"` (`"table"` and `"format": "strings"` change the name and the format).
+  `ios.infoPlist.NSCameraUsageDescription` and its like go to each app's `InfoPlist.xcstrings`.
+- Android: `values*/tie_strings.xml` (`values-pt-rBR`, `values-b+zh+Hans`), beside any
+  hand-written `strings.xml`, and `xml/tie_locales_config.xml` for the per-app language
+  setting. `calls.room.joined` is `R.string.calls_room_joined`.
+
+`{{name}}` is `%1$@` on iOS and `%1$s` on Android; `{{count}}` is a number, and picks a
+plural's form (`files_one`, `files_few`, `files_other`). Keys under `ios.` go only to iOS,
+`android.` only to Android. A source error (a placeholder a translation drops, a plural with
+no `_other`, two keys with the same Android name) stops `tie strings` and fails `tie check`,
+naming the file and the key.
+
+#### Moving existing strings to tie
+
+```sh
+tie strings import --area settings
+```
+
+reads the app's `strings.xml` and `Localizable.xcstrings` (or `--android`/`--ios` files) into
+`strings/`, keeping each string's name, so `R.string.save_note` and `Text("Save")` still
+work. With both platforms, it first writes `strings/import-report.json`, which pairs the
+strings both apps have (by their text). Check it, then run the same command with `--accept`.
+Imported strings leave the hand-written Android files. iOS code must add
+`tableName: "Tie"`; import lists those strings. String arrays, styled (HTML) and
+untranslatable strings, and iOS strings with a number placeholder, stay where they are.
 
 ### One platform now, the other later
 

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/davidamunga/tie/internal/config"
+	"github.com/davidamunga/tie/internal/l10n"
 	"github.com/davidamunga/tie/internal/manifest"
 	"github.com/davidamunga/tie/internal/versions"
 )
@@ -102,6 +103,9 @@ func Checks(cfg *config.Config, cfgErr error) []Check {
 	if cfg.Versions != nil {
 		checks = append(checks, versionChecks(cfg)...)
 	}
+	if cfg.Strings != nil {
+		checks = append(checks, stringChecks(cfg)...)
+	}
 
 	if _, err := manifest.Load(cfg.Root); err != nil {
 		add(Check{Status: Fail, Name: "manifest", Detail: err.Error(), File: manifest.Path})
@@ -141,6 +145,23 @@ func versionChecks(cfg *config.Config) []Check {
 		}
 	}
 	sort.SliceStable(checks, func(i, j int) bool { return checks[i].Name < checks[j].Name })
+	return checks
+}
+
+func stringChecks(cfg *config.Config) []Check {
+	cat, problems := l10n.Read(cfg)
+	var checks []Check
+	if cat != nil {
+		checks = append(checks, Check{Status: OK, Name: "strings",
+			Detail: fmt.Sprintf("%d keys in %d %s, from %s", len(cat.Keys), len(cat.Locales), plural(len(cat.Locales), "locale"), cfg.Strings.Source)})
+	}
+	for _, p := range append(problems, l10n.Lint(cfg, cat)...) {
+		c := Check{Status: Fail, Name: "strings", Detail: p.String(), Fix: p.Fix}
+		if p.Severity == l10n.Warn {
+			c.Status = Warn
+		}
+		checks = append(checks, c)
+	}
 	return checks
 }
 

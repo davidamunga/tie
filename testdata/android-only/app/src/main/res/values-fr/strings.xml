@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="save_note">Enregistrer</string>
+    <string name="greeting">Bonjour, %1$s !</string>
+    <plurals name="notes_count">
+        <item quantity="one">%d note</item>
+        <item quantity="many">%d de notes</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="styled"><b>Gras</b></string>
+</resources>

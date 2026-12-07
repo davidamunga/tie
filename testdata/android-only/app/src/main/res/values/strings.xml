@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Notes</string>
+    <!-- The button that saves a note -->
+    <string name="save_note">Save</string>
+    <string name="greeting">Hello, %1$s!</string>
+    <string name="shared_by">Shared by %1$s on %2$s</string>
+    <string name="sync_progress">Synced %1$d of %2$d</string>
+    <string name="apostrophe">Don\'t lose your \"work\"</string>
+    <plurals name="notes_count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="styled"><b>Bold</b> move</string>
+    <string name="api_host" translatable="false">api.example.com</string>
+    <string-array name="sort_orders">
+        <item>Newest</item>
+        <item>Oldest</item>
+    </string-array>
+</resources>

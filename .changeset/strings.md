@@ -1,0 +1,5 @@
+---
+tie: patch
+---
+
+`tie strings`: one set of strings for both platforms, in i18next v4 JSON (`strings/<locale>/<area>.json`), written to a String Catalog (`Tie.xcstrings`, byte for byte as Xcode saves it; or `.strings` and `.stringsdict`) and to `values*/tie_strings.xml` beside hand-written strings, with plurals, translator comments, `InfoPlist.xcstrings` for `ios.infoPlist.*` keys and `tie_locales_config.xml`. Placeholders are numbered per platform; `keys/android.json` and `keys/ios.json` name a key differently. `tie strings import` moves existing `strings.xml`, `.xcstrings` and `.strings` into the source, keeping each string's name; with both platforms it proposes which strings are the same (`import-report.json`) and merges them with `--accept`. `tie check` fails on source errors and on a base locale that isn't the iOS project's development region; `tie doctor` also warns about locales missing from the Xcode project, a table it doesn't reference and a missing `android:localeConfig`.

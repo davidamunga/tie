@@ -1,0 +1,11 @@
+{
+  "calls": {
+    "title": "Połączenia",
+    "room": {
+      "headcount_one": "{{count}} osoba w {{room}}",
+      "headcount_few": "{{count}} osoby w {{room}}",
+      "headcount_many": "{{count}} osób w {{room}}",
+      "headcount_other": "{{count}} osoby w {{room}}"
+    }
+  }
+}

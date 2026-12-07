@@ -1,0 +1,16 @@
+{
+  "calls": {
+    "title": "Calls",
+    "room": {
+      "title": "Room {{name}}",
+      "joined": "{{name}} joined {{room}}",
+      "headcount_one": "{{count}} person in {{room}}",
+      "headcount_other": "{{count}} people in {{room}}"
+    },
+    "files_one": "One file",
+    "files_other": "{{count}} files",
+    "escapes": "It's \"100%\" <b>ok</b> & fine\nnext line",
+    "percent": "{{n}} at 50%",
+    "edges": "  @home ?q \\ end  "
+  }
+}

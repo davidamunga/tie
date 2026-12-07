@@ -1,0 +1,1 @@
+{ "ios": { "infoPlist": { "NSCameraUsageDescription": "To show you on calls." }, "widget": { "title": "Next call" } } }

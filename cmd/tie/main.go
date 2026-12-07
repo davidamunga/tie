@@ -32,6 +32,8 @@ Usage:
   tie versions set  [<app>] <version> [--platform ios|android]
   tie versions import
   tie versions setup
+  tie strings [--force]
+  tie strings import [--ios <file>] [--android <strings.xml>] [--area <name>] [--accept]
   tie doctor
   tie check
   tie version
@@ -39,12 +41,15 @@ Usage:
   init     find the apps by their project files and write tie.json (and versions.json)
   versions write each app's version files from versions.json; bump or set a version;
            import starts from the projects' current versions; setup says how to use them
+  strings  write each platform's strings from the i18next files in strings/; import reads
+           existing strings files, keeping their names, and with both platforms proposes
+           which strings are the same
   doctor   list what stops this repo from using tie, with the fix for each
   check    fail when a generated file is out of date or was edited by hand (for CI)
   version  tie's own version
 
 Every command takes --json (for scripts and agents) and --config <path> (default: the nearest
-tie.json). Coming next: tie strings, tie icons.
+tie.json). Coming next: tie icons.
 `
 
 // usageError exits with code 2 instead of 1.
@@ -86,7 +91,9 @@ func run(args []string) error {
 		return versionCmd(args[1:])
 	case "versions":
 		return versionsCmd(args[1:])
-	case "strings", "icons":
+	case "strings":
+		return stringsCmd(args[1:])
+	case "icons":
 		return fmt.Errorf("tie %s isn't in this release yet (see https://github.com/davidamunga/tie#status)", args[0])
 	}
 	return usageError{fmt.Errorf("unknown command %q", args[0])}

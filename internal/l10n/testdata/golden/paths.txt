@@ -1,0 +1,7 @@
+android/ui/src/main/res/values-b+zh+Hans/tie_strings.xml
+android/ui/src/main/res/values-pl/tie_strings.xml
+android/ui/src/main/res/values-pt-rBR/tie_strings.xml
+android/ui/src/main/res/values/tie_strings.xml
+android/ui/src/main/res/xml/tie_locales_config.xml
+ios/Client/InfoPlist.xcstrings
+ios/Shared/Tie.xcstrings
