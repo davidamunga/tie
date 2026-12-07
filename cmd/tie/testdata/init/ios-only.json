@@ -15,5 +15,8 @@
         }
       }
     }
+  },
+  "versions": {
+    "source": "versions.json"
   }
 }

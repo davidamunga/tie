@@ -53,6 +53,8 @@ const (
 	Edited  Status = "edited"  // changed by hand since tie wrote it
 	Foreign Status = "foreign" // exists, but tie didn't write it
 	Extra   Status = "extra"   // tie wrote it, but no longer generates it
+	// Overridden is a project setting that overrides what tie generates, so builds ignore it.
+	Overridden Status = "overridden"
 )
 
 // Change is what happened, or in check mode what would happen, to one file.
@@ -67,7 +69,7 @@ type Change struct {
 // Failed says whether a check found this file out of date.
 func (c Change) Failed() bool {
 	switch c.Status {
-	case Missing, Stale, Edited, Foreign, Extra:
+	case Missing, Stale, Edited, Foreign, Extra, Overridden:
 		return true
 	}
 	return false

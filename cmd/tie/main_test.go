@@ -94,16 +94,32 @@ func TestInitFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			golden(t, "init/"+name+".json", data)
-			if !strings.Contains(out, "Next: tie doctor") {
+			versionsJSON, err := os.ReadFile(filepath.Join(dir, "versions.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden(t, "init/"+name+".versions.json", versionsJSON)
+			if !strings.Contains(out, "Next: tie versions") {
 				t.Errorf("output doesn't say what's next:\n%s", out)
 			}
 
-			// What init wrote passes doctor and check.
-			if out, err := tie(t, dir, "doctor"); err != nil {
-				t.Errorf("doctor after init: %v\n%s", err, out)
+			// Until tie versions runs, check finds its files missing.
+			if out, err := tie(t, dir, "check"); err == nil || !strings.Contains(out, "missing") {
+				t.Errorf("check before tie versions: %v\n%s", err, out)
 			}
-			if out, err := tie(t, dir, "check"); err != nil || !strings.Contains(out, "nothing to check") {
-				t.Errorf("check after init: %v\n%s", err, out)
+			if out, err := tie(t, dir, "versions"); err != nil {
+				t.Fatalf("versions: %v\n%s", err, out)
+			}
+			out, err = tie(t, dir, "check")
+			switch name {
+			case "both": // nothing in its projects sets a version
+				if err != nil {
+					t.Errorf("check: %v\n%s", err, out)
+				}
+			default: // the projects set their own versions, which override tie's
+				if err == nil || !strings.Contains(out, "overridden") || strings.Contains(out, "missing") {
+					t.Errorf("check: %v\n%s", err, out)
+				}
 			}
 		})
 	}

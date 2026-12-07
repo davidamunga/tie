@@ -27,17 +27,24 @@ const usage = `tie: one source at the repo root for what an iOS app and an Andro
 Usage:
   tie init    [--ios <path>] [--android <path>] [--dry-run]
   tie init    --add ios|android [--ios <path> | --android <path>]
+  tie versions [--force]
+  tie versions bump [<app>] major|minor|patch [--platform ios|android]
+  tie versions set  [<app>] <version> [--platform ios|android]
+  tie versions import
+  tie versions setup
   tie doctor
   tie check
   tie version
 
-  init     find the apps by their project files and write tie.json
+  init     find the apps by their project files and write tie.json (and versions.json)
+  versions write each app's version files from versions.json; bump or set a version;
+           import starts from the projects' current versions; setup says how to use them
   doctor   list what stops this repo from using tie, with the fix for each
   check    fail when a generated file is out of date or was edited by hand (for CI)
   version  tie's own version
 
 Every command takes --json (for scripts and agents) and --config <path> (default: the nearest
-tie.json). Coming next: tie versions, tie strings, tie icons.
+tie.json). Coming next: tie strings, tie icons.
 `
 
 // usageError exits with code 2 instead of 1.
@@ -77,7 +84,9 @@ func run(args []string) error {
 		return checkCmd(args[1:])
 	case "version", "--version":
 		return versionCmd(args[1:])
-	case "versions", "strings", "icons":
+	case "versions":
+		return versionsCmd(args[1:])
+	case "strings", "icons":
 		return fmt.Errorf("tie %s isn't in this release yet (see https://github.com/davidamunga/tie#status)", args[0])
 	}
 	return usageError{fmt.Errorf("unknown command %q", args[0])}

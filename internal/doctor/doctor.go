@@ -10,10 +10,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/davidamunga/tie/internal/config"
 	"github.com/davidamunga/tie/internal/manifest"
+	"github.com/davidamunga/tie/internal/versions"
 )
 
 type Status int
@@ -97,9 +99,48 @@ func Checks(cfg *config.Config, cfgErr error) []Check {
 		}
 	}
 
+	if cfg.Versions != nil {
+		checks = append(checks, versionChecks(cfg)...)
+	}
+
 	if _, err := manifest.Load(cfg.Root); err != nil {
 		add(Check{Status: Fail, Name: "manifest", Detail: err.Error(), File: manifest.Path})
 	}
+	return checks
+}
+
+func versionChecks(cfg *config.Config) []Check {
+	set, err := versions.Load(cfg)
+	if err != nil {
+		return []Check{{Status: Fail, Name: "versions", Detail: err.Error()}}
+	}
+	var checks []Check
+	byApp := map[string]bool{}
+	for _, p := range versions.Lint(cfg) {
+		byApp[p.App+" "+p.Platform] = true
+		c := Check{Status: Fail, Name: p.App + " " + p.Platform, Detail: p.Detail, File: p.File, Fix: p.Fix}
+		if p.Severity == versions.Warn {
+			c.Status = Warn
+		}
+		if p.File != "" {
+			where := p.File
+			if p.Line > 0 {
+				where = fmt.Sprintf("%s:%d", p.File, p.Line)
+			}
+			c.Detail = where + ": " + p.Detail
+		}
+		checks = append(checks, c)
+	}
+	for _, name := range cfg.AppNames() {
+		a := set[name]
+		for platform, v := range map[string]*versions.Version{"ios": a.IOS, "android": a.Android} {
+			if v != nil && !byApp[name+" "+platform] {
+				checks = append(checks, Check{Status: OK, Name: name + " " + platform,
+					Detail: fmt.Sprintf("version %s (build %d) from tie", v, v.Build())})
+			}
+		}
+	}
+	sort.SliceStable(checks, func(i, j int) bool { return checks[i].Name < checks[j].Name })
 	return checks
 }
 

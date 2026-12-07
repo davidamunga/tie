@@ -4,5 +4,5 @@ plugins {
 
 android {
     namespace = "com.example.notes.core"
-    compileSdk = 35
+    compileSdk = 36
 }

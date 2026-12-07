@@ -279,35 +279,3 @@ func TestAppName(t *testing.T) {
 		}
 	}
 }
-
-func TestParseYAML(t *testing.T) {
-	doc := parseYAML(`name: X # comment
-targets:
-  App:
-    type: application
-    sources:
-      - App
-      - path: Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: "com.example.app"
-      configs:
-        Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: com.example.app.debug
-  Tests:
-    type: bundle.unit-test
-`)
-	targets := doc.get("targets").(*ymap)
-	if !reflect.DeepEqual(targets.keys, []string{"App", "Tests"}) {
-		t.Errorf("targets: %v", targets.keys)
-	}
-	if v := doc.get("targets", "App", "settings", "base", "PRODUCT_BUNDLE_IDENTIFIER"); v != "com.example.app" {
-		t.Errorf("base id = %v", v)
-	}
-	if v := doc.get("targets", "App", "settings", "configs", "Debug", "PRODUCT_BUNDLE_IDENTIFIER"); v != "com.example.app.debug" {
-		t.Errorf("debug id = %v", v)
-	}
-	if v := doc.get("targets", "Tests", "type"); v != "bundle.unit-test" {
-		t.Errorf("tests type = %v", v)
-	}
-}

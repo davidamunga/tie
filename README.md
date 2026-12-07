@@ -10,12 +10,11 @@ watches the running app.
 
 ## Status
 
-This is the first release: `tie init`, `tie doctor` and `tie check`. Each next release adds one
+`tie init`, `tie doctor`, `tie check` and `tie versions` work today. Each next release adds one
 command:
 
 | Command | Writes |
 |---|---|
-| `tie versions` | `Version.xcconfig` and `version.properties` from one `versions.json` |
 | `tie strings` | `.xcstrings` and `strings.xml` from i18next JSON |
 | `tie icons` | every icon size, and debug/beta badged icons |
 
@@ -32,7 +31,8 @@ or `go install github.com/davidamunga/tie/cmd/tie@latest`.
 At the repo root:
 
 ```sh
-tie init      # find the apps and write tie.json
+tie init      # find the apps, write tie.json and versions.json from their current versions
+tie versions  # write each app's Version.xcconfig and version.properties
 tie doctor    # what stops this repo from using tie, and how to fix it
 tie check     # in CI: fail when a generated file is out of date
 ```
@@ -42,6 +42,43 @@ tie check     # in CI: fail when a generated file is out of date
 plugin. It reads each app's id and its build configurations, with their id suffixes. When it finds
 more than one project for a platform, it asks you to pick one with `--ios <path>` or
 `--android <path>`.
+
+### Versions
+
+Each app has one version per platform, in `versions.json`:
+
+```json
+{
+  "client": { "ios": "1.4.0", "android": "1.4.0" }
+}
+```
+
+or, in a repo that uses [Changesets](https://github.com/changesets/changesets), in
+`versions/<app>-<platform>/package.json` (`"versions": { "source": "changesets" }` in tie.json;
+`tie init` picks it when those files exist).
+
+```sh
+tie versions                          # write the files from versions.json
+tie versions bump client minor        # 1.4.0 → 1.5.0, then write the files
+tie versions set client 2.0.0 --platform ios
+tie versions setup                    # the one-time steps that make the builds use tie's files
+```
+
+tie writes `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) beside each iOS
+app and `version.properties` (`versionName`, `versionCode`) in each Android app module. The build
+number is `major*1000000 + minor*1000 + patch`, so it always goes up with the version. CI can give
+its own when it builds, without changing a file:
+
+```sh
+xcodebuild archive ... CURRENT_PROJECT_VERSION=$BUILD_NUMBER
+./gradlew bundleRelease -Ptie.versionCode=$BUILD_NUMBER
+```
+
+A version set anywhere else silently wins over tie's: a target's build settings in the
+`.xcodeproj`, `project.yml` (and its target templates) or `Project.swift`, a literal in
+`Info.plist`, an `.xcconfig` the target includes, `versionCode`/`versionName` in `build.gradle`,
+or a convention plugin in `build-logic`. `tie check` fails on each one, with the line and the fix.
+App extensions are checked with their app, since their version must match it.
 
 ### One platform now, the other later
 

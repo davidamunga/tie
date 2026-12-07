@@ -15,6 +15,8 @@ type generator struct {
 	name     string // the command, and the owner recorded in the manifest
 	enabled  func(*config.Config) bool
 	generate func(*config.Config) ([]gen.Output, error)
+	// lint finds project settings that override the generated files, which fail check too.
+	lint func(*config.Config) []gen.Change
 }
 
 // generators are the commands that write files. Each release adds one.
@@ -74,6 +76,9 @@ func checkCmd(args []string) error {
 			return err
 		}
 		changes = append(changes, cs...)
+		if g.lint != nil {
+			changes = append(changes, g.lint(cfg)...)
+		}
 	}
 	// Files a newer tie wrote, with a command this one doesn't have.
 	for _, p := range config.SortedKeys(m.Files) {
@@ -102,7 +107,7 @@ func checkCmd(args []string) error {
 				}
 				fmt.Fprintf(stdout, "\n  → %s\n", ch.Fix)
 			}
-			fmt.Fprintf(stdout, "\n%d of %d generated files out of date.\n", len(failed), len(changes))
+			fmt.Fprintf(stdout, "\n%d %s to fix.\n", len(failed), map[bool]string{true: "problem", false: "problems"}[len(failed) == 1])
 		case ran == 0:
 			fmt.Fprintln(stdout, "✓ nothing to check: tie.json has no versions, strings or icons yet")
 		default:

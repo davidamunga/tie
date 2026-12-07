@@ -10,6 +10,7 @@ import (
 
 	"github.com/davidamunga/tie/internal/config"
 	"github.com/davidamunga/tie/internal/detect"
+	"github.com/davidamunga/tie/internal/versions"
 )
 
 func initCmd(args []string) error {
@@ -53,7 +54,19 @@ func initCmd(args []string) error {
 		return errors.New("found no iOS or Android app under " + root + ": run tie init at the repo root, or pass --ios <path> or --android <path>")
 	}
 	cfg := &config.Config{Schema: config.SchemaURL, Version: config.Version, Apps: res.Apps()}
-	return finishInit(c, cfg, path, res.Notes, dryRun, cfg.AppNames())
+	cfg.Path, cfg.Root = path, root
+
+	// Start the versions from what the projects have today.
+	var imp *importResult
+	notes := res.Notes
+	if dryRun {
+		set, vnotes := versions.Current(cfg)
+		imp = &importResult{Source: "versions.json", Versions: map[string]string{}, Notes: vnotes}
+		fillVersions(imp, set)
+	} else if imp, err = importVersions(cfg, false); err != nil {
+		notes = append(notes, "versions not imported: "+err.Error())
+	}
+	return finishInit(c, cfg, path, notes, dryRun, cfg.AppNames(), imp, "tie versions, then tie doctor")
 }
 
 // initAdd adds a platform's apps to an existing tie.json.
@@ -128,10 +141,17 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 		}
 	}
 	sort.Strings(changed)
-	return finishInit(c, cfg, cfg.Path, res.Notes, dryRun, changed)
+	next := "tie doctor"
+	if cfg.Versions != nil {
+		next = "add the new platform's version to " + cfg.Versions.Source + ", then tie versions and tie doctor"
+		if cfg.Versions.Source == versions.Changesets {
+			next = "add versions/<app>-" + platform + "/package.json, then tie versions and tie doctor"
+		}
+	}
+	return finishInit(c, cfg, cfg.Path, res.Notes, dryRun, changed, nil, next)
 }
 
-func finishInit(c common, cfg *config.Config, path string, notes []string, dryRun bool, changed []string) error {
+func finishInit(c common, cfg *config.Config, path string, notes []string, dryRun bool, changed []string, imp *importResult, next string) error {
 	data, err := cfg.Marshal()
 	if err != nil {
 		return err
@@ -148,12 +168,13 @@ func finishInit(c common, cfg *config.Config, path string, notes []string, dryRu
 
 	if c.json {
 		return printJSON(struct {
-			Path    string         `json:"path"`
-			Written bool           `json:"written"`
-			Apps    []string       `json:"apps"`
-			Notes   []string       `json:"notes"`
-			Config  *config.Config `json:"config"`
-		}{path, !dryRun, changed, nonNil(notes), cfg})
+			Path     string         `json:"path"`
+			Written  bool           `json:"written"`
+			Apps     []string       `json:"apps"`
+			Notes    []string       `json:"notes"`
+			Config   *config.Config `json:"config"`
+			Versions *importResult  `json:"versions,omitempty"`
+		}{path, !dryRun, changed, nonNil(notes), cfg, imp})
 	}
 
 	if dryRun {
@@ -177,8 +198,22 @@ func finishInit(c common, cfg *config.Config, path string, notes []string, dryRu
 			fmt.Fprintf(stdout, "  ! %s\n", n)
 		}
 	}
+	if imp != nil {
+		fmt.Fprintln(stdout)
+		if dryRun {
+			fmt.Fprintln(stdout, "Would write versions.json:")
+			for _, name := range config.SortedKeys(imp.Versions) {
+				fmt.Fprintf(stdout, "  %s: %s\n", name, imp.Versions[name])
+			}
+			for _, n := range imp.Notes {
+				fmt.Fprintf(stdout, "  ! %s\n", n)
+			}
+		} else {
+			printImport(imp)
+		}
+	}
 	if !dryRun {
-		fmt.Fprintln(stdout, "\nNext: tie doctor")
+		fmt.Fprintf(stdout, "\nNext: %s\n", next)
 	}
 	return nil
 }
