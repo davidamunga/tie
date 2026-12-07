@@ -231,6 +231,41 @@ func TestPNGsCompareByPixels(t *testing.T) {
 	}
 }
 
+// A PNG drawn on another machine, a rounding step off in places, is the same file; a hand edit
+// after that is still caught.
+func TestPNGsDrawnElsewhereAreUnchanged(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	mine := encodePNG(t, img, png.BestCompression)
+	img.Pix[0], img.Pix[5] = 202, 198 // within 2
+	theirs := encodePNG(t, img, png.BestCompression)
+
+	root, m := t.TempDir(), manifest.New()
+	if _, err := Run(root, m, "icons", []Output{{Path: "icon.png", Data: theirs, Kind: PNG}}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	changes, _ := Run(root, m, "icons", []Output{{Path: "icon.png", Data: mine, Kind: PNG}}, Options{})
+	if changes[0].Status != Unchanged {
+		t.Fatalf("write: %s", changes[0].Status)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "icon.png")); !bytes.Equal(got, theirs) {
+		t.Fatal("the file was rewritten")
+	}
+	changes, _ = Run(root, m, "icons", []Output{{Path: "icon.png", Data: mine, Kind: PNG}}, Options{Check: true})
+	if changes[0].Status != Unchanged {
+		t.Fatalf("check: %s", changes[0].Status)
+	}
+
+	img.Pix[0] = 220 // a real change
+	os.WriteFile(filepath.Join(root, "icon.png"), encodePNG(t, img, png.BestCompression), 0o644)
+	changes, _ = Run(root, m, "icons", []Output{{Path: "icon.png", Data: mine, Kind: PNG}}, Options{Check: true})
+	if changes[0].Status != Edited {
+		t.Fatalf("edited: %s", changes[0].Status)
+	}
+}
+
 func TestManifestSaveIsStable(t *testing.T) {
 	root, m := t.TempDir(), manifest.New()
 	run(t, root, m, []Output{text("a", "1")}, Options{})

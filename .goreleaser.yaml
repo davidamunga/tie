@@ -21,7 +21,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [README.md, LICENSE, tie.schema.json]
+    files: [README.md, LICENSE, THIRD_PARTY_NOTICES, tie.schema.json]
 
 release:
   github:

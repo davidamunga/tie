@@ -34,6 +34,8 @@ Usage:
   tie versions setup
   tie strings [--force]
   tie strings import [--ios <file>] [--android <strings.xml>] [--area <name>] [--accept]
+  tie icons [--force]
+  tie icons import
   tie doctor
   tie check
   tie version
@@ -44,12 +46,14 @@ Usage:
   strings  write each platform's strings from the i18next files in strings/; import reads
            existing strings files, keeping their names, and with both platforms proposes
            which strings are the same
+  icons    write every icon size, and badged icons for debug and beta builds, from icons/;
+           import copies each app's current icon there and takes over its icon files
   doctor   list what stops this repo from using tie, with the fix for each
   check    fail when a generated file is out of date or was edited by hand (for CI)
   version  tie's own version
 
 Every command takes --json (for scripts and agents) and --config <path> (default: the nearest
-tie.json). Coming next: tie icons.
+tie.json).
 `
 
 // usageError exits with code 2 instead of 1.
@@ -94,7 +98,7 @@ func run(args []string) error {
 	case "strings":
 		return stringsCmd(args[1:])
 	case "icons":
-		return fmt.Errorf("tie %s isn't in this release yet (see https://github.com/davidamunga/tie#status)", args[0])
+		return iconsCmd(args[1:])
 	}
 	return usageError{fmt.Errorf("unknown command %q", args[0])}
 }

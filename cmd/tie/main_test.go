@@ -251,7 +251,7 @@ func TestCheckReportsFilesFromANewerTie(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := manifest.New()
-	m.Files["app/src/main/res/mipmap-hdpi/ic_launcher.png"] = manifest.Entry{Owner: "icons", Hash: "sha256:x"}
+	m.Files["app/src/main/res/values/tie_colors.xml"] = manifest.Entry{Owner: "colors", Hash: "sha256:x"}
 	if err := m.Save(dir, "9.9.9"); err != nil {
 		t.Fatal(err)
 	}

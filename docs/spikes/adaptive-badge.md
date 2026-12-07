@@ -26,4 +26,17 @@ the plan says which API levels show the badge.
 
 ## Result
 
-Not run yet.
+**Pass on API 36** (2026-12-09, an emulator, Pixel launcher). The debug build of
+the `android-only` fixture showed the DEBUG band over the app's own vector foreground, inside the
+circle mask, in the app drawer. The release APK has the original `ic_launcher.xml` and no badge
+resources. The badge layer is a 432×432 PNG in `drawable-nodpi`, which the layer list scales to
+the layer's bounds.
+
+`tie icons` writes the layer list inline, in the build type's `mipmap-anydpi-v26/ic_launcher.xml`:
+the project's layer (a drawable reference, or a drawable written inline) as the first item, the
+badge as the second. That also checked out on API 36, and it is what a production app's hand-written debug
+icons already do on its devices.
+
+Not checked: API 26 and 33 (no system images installed), and themed icons with the monochrome
+layer: the monochrome layer list is in the APK, but the launcher's themed-icon switch can't be
+turned on from adb.

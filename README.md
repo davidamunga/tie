@@ -10,8 +10,8 @@ watches the running app.
 
 ## Status
 
-`tie init`, `tie doctor`, `tie check`, `tie versions` and `tie strings` work today. Next:
-`tie icons`, which writes every icon size and debug/beta badged icons.
+`tie init`, `tie doctor`, `tie check`, `tie versions`, `tie strings` and `tie icons` work
+today.
 
 ## Install
 
@@ -128,6 +128,49 @@ Imported strings leave the hand-written Android files. iOS code must add
 `tableName: "Tie"`; import lists those strings. String arrays, styled (HTML) and
 untranslatable strings, and iOS strings with a number placeholder, stay where they are.
 
+### Icons
+
+One square PNG per app, 1024×1024 (512 is enough for an Android-only app), and the badges that
+tell builds apart on a device:
+
+```
+icons/
+  client.png              the icon
+  client/dark.png         optional: iOS's dark and tinted icons
+  client/tinted.png
+  client/foreground.png   optional: Android's adaptive icon layers, 432×432 (108dp at xxxhdpi),
+  client/background.png   with monochrome.png for themed icons
+```
+
+```json
+"icons": {
+  "source": "icons",
+  "badges": {
+    "debug":    { "label": "debug", "color": "#B42318" },
+    "internal": { "label": "beta",  "color": "#FEC84D" }
+  }
+}
+```
+
+and in each app, `"configurations": {"Debug": {"badge": "debug"}}` on iOS and
+`"buildTypes": {"debug": {"badge": "debug"}}` on Android. `tie icons` writes:
+
+- iOS: `AppIcon.appiconset` in the app's asset catalog (`apps.<app>.ios.assets`), and one set
+  per badge, `AppIcon-Debug`, `AppIcon-Internal`. Each configuration picks its set with
+  `ASSETCATALOG_COMPILER_APPICON_NAME`; `tie check` fails, with the fix, until it does.
+- Android: a badged icon in `src/<buildType>/res`. When the app has its own adaptive icon
+  (usually a vector drawable), tie keeps it and lays the badge over its foreground and
+  monochrome layers, so a themed icon shows the badge too. With `foreground.png`, tie writes the
+  adaptive icon. The 48dp PNG mipmaps are written only when `minSdk` is under 26, as devices on
+  26 and up use the adaptive icon. And `play-store-icon.png` (512×512) for the Play Console.
+
+The badge is a band across the icon's foot, inside the area every launcher mask shows, with
+white or black text, whichever reads at 4.5:1 or better on the band's colour.
+
+`tie icons import` copies each app's current icon into `icons/` (iOS's 1024 icon, or Android's
+Play Store icon or largest launcher icon) and takes over the icon files, removing the ones tie's
+replace (a `ic_launcher.webp` beside tie's `ic_launcher.png` would fail the build).
+
 ### One platform now, the other later
 
 A repo with only an iOS app or only an Android app is fully supported. When you add the other
@@ -174,4 +217,4 @@ Every command takes `--json` for scripts and coding agents, and `--config <path>
 
 ## License
 
-MIT
+MIT. Release archives include `THIRD_PARTY_NOTICES` for the Go modules tie is built with.

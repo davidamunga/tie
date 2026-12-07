@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/davidamunga/tie/internal/config"
+	"github.com/davidamunga/tie/internal/icons"
 	"github.com/davidamunga/tie/internal/l10n"
 	"github.com/davidamunga/tie/internal/manifest"
 	"github.com/davidamunga/tie/internal/versions"
@@ -106,6 +107,9 @@ func Checks(cfg *config.Config, cfgErr error) []Check {
 	if cfg.Strings != nil {
 		checks = append(checks, stringChecks(cfg)...)
 	}
+	if cfg.Icons != nil {
+		checks = append(checks, iconChecks(cfg)...)
+	}
 
 	if _, err := manifest.Load(cfg.Root); err != nil {
 		add(Check{Status: Fail, Name: "manifest", Detail: err.Error(), File: manifest.Path})
@@ -158,6 +162,45 @@ func stringChecks(cfg *config.Config) []Check {
 	for _, p := range append(problems, l10n.Lint(cfg, cat)...) {
 		c := Check{Status: Fail, Name: "strings", Detail: p.String(), Fix: p.Fix}
 		if p.Severity == l10n.Warn {
+			c.Status = Warn
+		}
+		checks = append(checks, c)
+	}
+	return checks
+}
+
+func iconChecks(cfg *config.Config) []Check {
+	outs, problems := icons.Plan(cfg)
+	var checks []Check
+	if outs != nil {
+		badges := 0
+		for _, name := range cfg.AppNames() {
+			app := cfg.Apps[name]
+			if app.IOS != nil {
+				for _, b := range app.IOS.Configurations {
+					if b.Badge != "" {
+						badges++
+					}
+				}
+			}
+			if app.Android != nil {
+				for _, b := range app.Android.BuildTypes {
+					if b.Badge != "" {
+						badges++
+					}
+				}
+			}
+		}
+		checks = append(checks, Check{Status: OK, Name: "icons",
+			Detail: fmt.Sprintf("%d %s, %d badged %s, from %s", len(cfg.Apps), plural(len(cfg.Apps), "app"), badges, plural(badges, "build"), cfg.Icons.Source)})
+	}
+	for _, p := range append(problems, icons.Lint(cfg)...) {
+		name := "icons"
+		if p.App != "" {
+			name = p.App + " " + p.Platform
+		}
+		c := Check{Status: Fail, Name: strings.TrimSpace(name), Detail: p.String(), Fix: p.Fix}
+		if p.Severity == icons.Warn {
 			c.Status = Warn
 		}
 		checks = append(checks, c)

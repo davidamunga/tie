@@ -121,6 +121,11 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 			have, _ = Hash(o.Kind, current) // an undecodable PNG hashes as "", so it differs
 		}
 
+		if exists && have != want && o.Kind == PNG && Near(current, o.Data) {
+			// The same image drawn on another machine (see Near): the file stays as it is.
+			want = have
+		}
+
 		c := Change{Path: o.Path, Owner: owner}
 		switch {
 		case exists && have == want:
@@ -229,6 +234,32 @@ func Hash(kind Kind, data []byte) (string, error) {
 		h.Write(data)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// Near reports whether two PNGs have the same size and differ by at most 2 (of 255) in any
+// channel. Go may fuse a multiply and an add into one instruction on arm64 and not on amd64, so
+// the same resize can round a pixel differently on a Mac and on a Linux CI machine. Near keeps
+// that from failing tie check; a real change moves pixels much further.
+func Near(a, b []byte) bool {
+	ia, err1 := png.Decode(bytes.NewReader(a))
+	ib, err2 := png.Decode(bytes.NewReader(b))
+	if err1 != nil || err2 != nil || ia.Bounds().Size() != ib.Bounds().Size() {
+		return false
+	}
+	ra, rb := ia.Bounds(), ib.Bounds()
+	for y := 0; y < ra.Dy(); y++ {
+		for x := 0; x < ra.Dx(); x++ {
+			r1, g1, b1, a1 := ia.At(ra.Min.X+x, ra.Min.Y+y).RGBA()
+			r2, g2, b2, a2 := ib.At(rb.Min.X+x, rb.Min.Y+y).RGBA()
+			for _, d := range [4][2]uint32{{r1, r2}, {g1, g2}, {b1, b2}, {a1, a2}} {
+				p, q := int(d[0]>>8), int(d[1]>>8)
+				if p-q > 2 || q-p > 2 {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 // writeFile replaces path atomically, so an interrupted run never leaves half a file.
