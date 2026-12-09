@@ -1,13 +1,9 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tie-logo-dark.svg">
-    <img src="docs/assets/tie-logo.svg" alt="tie" width="240">
-  </picture>
+  <img src="docs/assets/tie-logo-card.svg" alt="tie" width="260">
 </p>
 
 <p align="center">
-  <strong>One source for what your iOS app and Android app share.</strong><br>
-  Versions, strings and icons, kept at the repo root and written into each platform's own files.
+  <strong>One source for the versions, strings and icons that an iOS app and an Android app share.</strong>
 </p>
 
 <p align="center">
@@ -16,58 +12,113 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
----
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="tie init finds an iOS app and an Android app. tie versions, tie strings and tie icons write the files for the two platforms. tie check shows no problems. tie versions bump changes the two apps to version 2.4.0. After a manual edit to Version.xcconfig, tie check shows the file and the fix." width="800">
+</p>
 
-A native iOS app and a native Android app for the same product must agree on many things: the
-version number, every string in every language, the app icon. Usually each platform keeps its own
-copy, and the two copies drift apart.
+## What tie does
 
-tie keeps one copy at the root of the repo. You edit that copy; tie writes `Version.xcconfig`,
-`Tie.xcstrings`, `tie_strings.xml`, the asset catalog and the launcher icons from it, in the exact
-format Xcode and Gradle use. In CI, `tie check` fails when a generated file is out of date or was
-edited by hand.
+An iOS app and an Android app for the same product use the same version number, the same text
+and the same icon. Usually, each platform keeps its own copy of this data. After some time, the
+two copies are different.
+
+tie keeps one copy of this data at the root of the repository. You edit this copy. Then tie
+writes the files that Xcode and Gradle use, in the format that each tool uses.
 
 | You edit | tie writes for iOS | tie writes for Android |
 |---|---|---|
 | `versions.json` | `Version.xcconfig` | `version.properties` |
-| `strings/<locale>/*.json` ([i18next](https://www.i18next.com)) | `Tie.xcstrings` (a String Catalog) | `values*/tie_strings.xml`, `tie_locales_config.xml` |
-| `icons/<app>.png` | `AppIcon.appiconset`, and badged sets for debug and beta builds | launcher icons, badged per build type, and the Play Store icon |
+| `strings/<locale>/<area>.json` ([i18next](https://www.i18next.com) format) | `Tie.xcstrings` (a String Catalog) | `values*/tie_strings.xml` and `xml/tie_locales_config.xml` |
+| `icons/<app>.png` | `AppIcon.appiconset`, and one icon set for each badge | Launcher icons, badged icons for each build type, and the Play Store icon |
 
-It works with one platform or both, with XcodeGen, Tuist or a plain `.xcodeproj`, and with a
-project you already have.
+You commit the generated files. In CI, `tie check` stops with an error if a generated file does
+not agree with its source, or if a person edited it manually.
 
-## Quick start
+tie works with:
 
-Install tie:
+- An iOS app, an Android app, or the two together.
+- XcodeGen, Tuist, or an `.xcodeproj` file.
+- A new project, or a project that you already have.
+
+## Install
+
+Install tie with Homebrew on macOS or Linux:
 
 ```sh
 brew install davidamunga/tap/tie
 ```
 
-Or with [mise](https://mise.jdx.dev): `mise use -g github:davidamunga/tie`. With Go 1.24 or later:
-`go install github.com/davidamunga/tie/cmd/tie@latest`. Each
-[release](https://github.com/davidamunga/tie/releases) also has archives for macOS, Linux and
-Windows, and `.deb`, `.rpm` and `.apk` packages, all with
-[build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
-`gh attestation verify <file> --repo davidamunga/tie`.
+Other methods:
 
-At the root of your repo, let tie find your apps:
+- **mise:** `mise use -g github:davidamunga/tie`
+- **Go 1.24 or later:** `go install github.com/davidamunga/tie/cmd/tie@latest`
+- **Release files:** each [release](https://github.com/davidamunga/tie/releases) has archives for
+  macOS, Linux and Windows, and `.deb`, `.rpm` and `.apk` packages.
 
-```console
-$ tie init
-Wrote tie.json
+Each release file has [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations).
+To make sure that a file is from this repository, use this command:
 
-  notes
-    ios      com.example.notes            ios/Notes  (Debug, Release)
-    android  com.example.notes            android/app  (debug .debug, release)
-
-Versions come from versions.json:
-  notes: iOS 2.3.0, Android 2.3.0
-
-Next: tie versions, then tie doctor
+```sh
+gh attestation verify <file> --repo davidamunga/tie
 ```
 
-Write each platform's files, then change a version in one place:
+## Quick start
+
+Do these steps at the root of your repository.
+
+1. Find the apps and write `tie.json`:
+
+   ```console
+   $ tie init
+   Wrote tie.json
+
+     notes
+       ios      com.example.notes            ios/Notes  (Debug, Release)
+       android  com.example.notes            android/app  (debug .debug, release)
+
+   Versions come from versions.json:
+     notes: iOS 2.3.0, Android 2.3.0
+
+   Next: tie versions, then tie doctor
+   ```
+
+2. Write the version files, the strings and the icons:
+
+   ```sh
+   tie versions
+   tie strings
+   tie icons
+   ```
+
+3. Find the project settings that stop the use of the files from tie:
+
+   ```sh
+   tie doctor
+   ```
+
+   Each item in the output gives the fix.
+
+4. Commit the generated files and `.tie/manifest.json`.
+
+5. Add `tie check` to CI. This example is for GitHub Actions:
+
+   ```yaml
+   # .github/workflows/tie.yml
+   on: [push, pull_request]
+   jobs:
+     tie:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v7
+         - uses: jdx/mise-action@v4
+           with:
+             mise_toml: |
+               [tools]
+               "github:davidamunga/tie" = "0.1"
+         - run: tie check
+   ```
+
+To change the version of the two apps, use one command:
 
 ```console
 $ tie versions bump notes minor
@@ -76,11 +127,7 @@ notes: iOS 2.4.0 (build 2004000), Android 2.4.0 (build 2004000)
   ✓ ios/Notes/Version.xcconfig  updated
 ```
 
-`tie strings` and `tie icons` do the same for strings and icons. `tie doctor` lists anything in
-your projects that still stops tie's files from taking effect, such as a version set in a target's
-build settings, with the fix for each.
-
-Commit the generated files, and add `tie check` to CI:
+If a person edits a generated file, `tie check` shows the file and the command that corrects it:
 
 ```console
 $ tie check
@@ -90,77 +137,67 @@ $ tie check
 1 problem to fix.
 ```
 
-```yaml
-# .github/workflows/tie.yml
-on: [push, pull_request]
-jobs:
-  tie:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v4
-        with:
-          mise_toml: |
-            [tools]
-            "github:davidamunga/tie" = "0.1"
-      - run: tie check
-```
-
 ## Commands
 
-| Command | What it does |
+| Command | Function |
 |---|---|
-| `tie init` | Finds the apps by their project files and writes `tie.json` (and `versions.json`). `--add ios\|android` adds a platform later. |
-| `tie versions` | Writes each app's version files. `bump`, `set`, `import` and `setup` change or adopt versions. |
-| `tie strings` | Writes each platform's strings. `import` moves existing strings into `strings/`, keeping their names. |
-| `tie icons` | Writes every icon size and the badged icons. `import` copies each app's current icon into `icons/`. |
-| `tie doctor` | Lists what stops the repo from using tie, with the fix for each. |
-| `tie check` | Fails when a generated file is missing, out of date or edited by hand. For CI. |
+| `tie init` | Finds the apps from their project files. Writes `tie.json`, and `versions.json` if it does not exist. |
+| `tie init --add ios\|android` | Adds a platform to `tie.json`. |
+| `tie versions` | Writes the version files of each app. |
+| `tie versions bump`, `tie versions set` | Changes a version in `versions.json`, then writes the version files. |
+| `tie versions import`, `tie versions setup` | Reads the versions from the projects. Shows the project changes that are necessary to use the files from tie. |
+| `tie strings` | Writes the strings for each platform. |
+| `tie strings import` | Moves the current strings of the apps into `strings/`. The strings keep their names. |
+| `tie icons` | Writes all the icon sizes and the badged icons. |
+| `tie icons import` | Copies the current icon of each app into `icons/`. |
+| `tie doctor` | Shows the items that stop the use of tie in the repository, with the fix for each item. |
+| `tie check` | Stops with an error if a generated file is missing, does not agree with its source, or has manual edits. |
 
-Every command takes `--json` (for scripts and coding agents) and `--config <path>`.
+All commands accept these options:
 
-## What tie promises
+- `--json` gives the output as JSON, for scripts and coding agents.
+- `--config <path>` sets the `tie.json` file to use. The default is the nearest `tie.json`.
 
-- **It never overwrites a file it didn't write.** It reports such a file, and replaces it only
-  with `--force`. `.tie/manifest.json` records every file tie wrote.
-- **Same sources, same bytes.** Output is sorted and has no timestamps or absolute paths, so
-  `tie check` is reliable.
-- **Native formats, exactly.** Opening `Tie.xcstrings` or `Contents.json` in Xcode changes
-  nothing. Android strings go to their own file beside your hand-written `strings.xml`.
-- **Every problem names the file and the fix.**
-- **Every part is optional.** A repo with one platform, or one that uses only tie's versions, is
-  a full use of tie.
+## Rules that tie obeys
 
-## Learn more
+- **tie does not replace a file that it did not write.** It shows the file as foreign. To replace
+  the file, use `--force`.
+- **The same sources always give the same output.** The output has a sorted order. It has no
+  timestamps and no absolute paths.
+- **The output uses the format of each platform.** When you open `Tie.xcstrings` or
+  `Contents.json` in Xcode, Xcode does not change the file.
+- **Each problem shows the file and the fix.** If the problem is on one line, tie also shows the
+  line.
+- **Each part of `tie.json` is optional.** You can use tie for one platform, or for versions only.
 
-The [guide](docs/guide.md) covers everything in detail:
+## Documentation
 
-- [Versions](docs/guide.md#versions): build numbers, Changesets, build numbers from CI.
-- [Strings](docs/guide.md#strings): placeholders, plurals, platform-only keys, and
-  [moving existing strings to tie](docs/guide.md#moving-existing-strings-to-tie).
-- [Icons](docs/guide.md#icons): badges, adaptive and themed icons, dark and tinted iOS icons.
-- [Adopting tie in an existing project](docs/guide.md#adopting-tie-in-an-existing-project), one
-  pull request at a time.
-- [One platform now, the other later](docs/guide.md#one-platform-now-the-other-later) and
-  [iOS and Android in separate repos](docs/guide.md#ios-and-android-in-separate-repos).
-- [tie.json](docs/guide.md#tiejson): every setting. `tie.schema.json` gives your editor
-  completion.
+- [Guide](docs/guide.md): all the sources, commands and settings.
+- [Adopt tie in a current project](docs/guide.md#adopt-tie-in-a-current-project): the
+  procedure, one pull request at a time.
+- [tie.json reference](docs/guide.md#tiejson-reference): all the settings.
+  `tie.schema.json` gives completion and checks in your editor.
+- [CHANGELOG.md](CHANGELOG.md): the changes in each release.
 
-## Status
+## Project status
 
-tie is new and not yet at 1.0: `tie.json` may still change between minor versions, and
-[CHANGELOG.md](CHANGELOG.md) says how. Every command above works today, and is tested against
-real XcodeGen, Tuist, `.xcodeproj` and Gradle projects.
+The version of tie is less than 1.0. The format of `tie.json` can change between minor versions.
+[CHANGELOG.md](CHANGELOG.md) tells you about each change.
 
-tie is the companion to [saw](https://github.com/davidamunga/saw): tie manages the repo, saw
-watches the running app.
+The tests use real XcodeGen, Tuist, `.xcodeproj` and Gradle projects. CI builds these projects
+with `xcodebuild` and Gradle.
 
-## Contributing
+tie and [saw](https://github.com/davidamunga/saw) are related tools. tie manages the
+repository. saw examines the app while it operates.
 
-Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and
-[AGENTS.md](AGENTS.md) if a coding agent does the work. Report security problems privately, as
-[SECURITY.md](SECURITY.md) says.
+## Contributions
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or a pull request. If a coding
+agent does the work, the agent must also read [AGENTS.md](AGENTS.md).
+
+To report a security problem, obey the procedure in [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT. Release archives include `THIRD_PARTY_NOTICES` for the Go modules tie is built with.
+tie has the MIT license. Refer to [LICENSE](LICENSE). Each release archive includes
+`THIRD_PARTY_NOTICES`, with the licenses of the Go modules in tie.
