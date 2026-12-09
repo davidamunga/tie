@@ -199,7 +199,8 @@ func TestSourceErrors(t *testing.T) {
 		{map[string]string{"en-US/a.json": `{"a": {"x-y": "1"}}`}, "Android rejects"},
 		{map[string]string{"en-US/a.json": `{"a": {"x": "1"}}`, "keys/android.json": `{"a.x": "9lives"}`}, "change it in keys/android.json"},
 		{map[string]string{"en-US/a.json": `{"a": {"x": "1"}}`, "comments/a.json": `{"a.y": "?"}`}, "src/comments/a.json a.y: not a key"},
-		{map[string]string{"en-US/ios.json": `{"ios": {"infoPlist": {"camera": "x"}}}`}, "end with the Info.plist key"},
+		{map[string]string{"en-US/ios.json": `{"ios": {"infoPlist": {"camera": "x"}}}`}, "end with the Info.plist key, e.g."},
+		{map[string]string{"en-US/ios.json": `{"ios": {"infoPlist": {"faceIdUsage": "x"}}}`}, "rename it ios.infoPlist.NSFaceIDUsageDescription"},
 		{map[string]string{"en-US/a.json": `{"a": {"x": "1"}}`, "EN/a.json": `{}`}, "BCP 47"},
 		{map[string]string{"fr/a.json": `{}`}, "the base locale's folder is missing"},
 	}

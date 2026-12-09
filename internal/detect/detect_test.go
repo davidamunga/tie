@@ -203,6 +203,42 @@ android {
 	}
 }
 
+// Build types a convention plugin in build-logic declares count for every app module, below the
+// module's own.
+func TestBuildTypesFromBuildLogic(t *testing.T) {
+	root := t.TempDir()
+	mkfile(t, root, "android/settings.gradle.kts", "")
+	mkfile(t, root, "android/build-logic/src/main/kotlin/example.android-app.gradle.kts", `import com.android.build.api.dsl.ApplicationExtension
+extensions.configure<ApplicationExtension> {
+    buildTypes {
+        getByName("debug") { applicationIdSuffix = ".debug" }
+        create("internal") { initWith(getByName("release")) }
+    }
+}`)
+	mkfile(t, root, "android/build-logic/src/main/kotlin/example.android-lib.gradle.kts", `extensions.configure<LibraryExtension> {
+    buildTypes { create("benchmark") {} }
+}`)
+	mkfile(t, root, "android/app/build.gradle.kts", `plugins { id("com.android.application"); id("example.android-app") }
+android {
+    defaultConfig { applicationId = "com.example.app" }
+    buildTypes { getByName("debug") { applicationIdSuffix = ".dev" } }
+}`)
+	res, err := Find(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Android) != 1 {
+		t.Fatalf("apps: %+v", res.Android)
+	}
+	want := map[string]config.Build{"debug": {IDSuffix: ".dev"}, "internal": {}, "release": {}}
+	if got := res.Android[0].App.BuildTypes; !reflect.DeepEqual(got, want) {
+		t.Errorf("build types %+v, want %+v", got, want)
+	}
+	if !strings.Contains(strings.Join(res.Notes, "\n"), "example.android-app.gradle.kts: read the apps' build types") {
+		t.Errorf("notes: %q", res.Notes)
+	}
+}
+
 func TestTuist(t *testing.T) {
 	root := t.TempDir()
 	mkfile(t, root, "Project.swift", `import ProjectDescription

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -56,9 +57,11 @@ func initCmd(args []string) error {
 	cfg := &config.Config{Schema: config.SchemaURL, Version: config.Version, Apps: res.Apps()}
 	cfg.Path, cfg.Root = path, root
 
+	notes := res.Notes
+	notes = append(notes, adoptSources(cfg)...)
+
 	// Start the versions from what the projects have today.
 	var imp *importResult
-	notes := res.Notes
 	if dryRun {
 		set, vnotes := versions.Current(cfg)
 		imp = &importResult{Source: "versions.json", Versions: map[string]string{}, Notes: vnotes}
@@ -67,6 +70,123 @@ func initCmd(args []string) error {
 		notes = append(notes, "versions not imported: "+err.Error())
 	}
 	return finishInit(c, cfg, path, notes, dryRun, cfg.AppNames(), imp, "tie versions, then tie doctor")
+}
+
+// stringsFolders are where repos keep i18next strings, in the order init looks.
+var stringsFolders = []string{"strings", "i18n", "locales"}
+
+// adoptSources adds the strings and icons blocks when the repo already has those folders: a
+// repo set up for tie, or one sharing them with a web app or another repo.
+func adoptSources(cfg *config.Config) []string {
+	var notes []string
+	folder, locales := "", []string(nil)
+	for _, f := range stringsFolders {
+		if locales = localeDirs(cfg.Abs(f)); len(locales) > 0 {
+			folder = f
+			break
+		}
+	}
+	if folder != "" {
+		s := defaultStrings(cfg)
+		s.Source = folder
+		if !contains(locales, s.Base) {
+			// The project's language as a folder: en-US for en, or the only folder there is.
+			for _, l := range locales {
+				if strings.HasPrefix(l, s.Base+"-") {
+					s.Base = l
+					break
+				}
+			}
+			if !contains(locales, s.Base) && len(locales) == 1 {
+				s.Base = locales[0]
+			}
+		}
+		if contains(locales, s.Base) {
+			cfg.Strings = s
+			stringsOuts(cfg)
+			if n := countApps(cfg); n > 1 {
+				notes = append(notes, fmt.Sprintf("strings go to the first app's folders; with %d apps, point strings.ios.out and strings.android.out at a module they share", n))
+			}
+			notes = append(notes, fmt.Sprintf("%s/ found: tie writes its %d %s, with %s as the base", folder, len(locales), pluralWord(len(locales), "locale"), s.Base))
+		} else {
+			notes = append(notes, fmt.Sprintf("%s/ found, but none of its locales (%s) is the project's language, %s: add a strings block with the base locale", folder, strings.Join(locales, ", "), s.Base))
+		}
+	}
+	if entries, err := os.ReadDir(cfg.Abs("icons")); err == nil {
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".png") {
+				cfg.Icons = &config.Icons{Source: "icons"}
+				notes = append(notes, "icons/ found: tie writes the apps' icons from it (add badges to tie.json)")
+				break
+			}
+		}
+	}
+	return notes
+}
+
+// stringsOuts gives the strings block an output for each platform it has none for, from the
+// platform's first app: iOS beside its asset catalog (the app's resources), Android in its res/.
+func stringsOuts(cfg *config.Config) (added []string) {
+	s := cfg.Strings
+	for _, name := range cfg.AppNames() {
+		app := cfg.Apps[name]
+		if a := app.IOS; a != nil && s.IOS == nil {
+			out := a.Path
+			if a.Assets != "" {
+				out = path.Dir(a.Assets)
+			}
+			s.IOS = &config.IOSStrings{Out: out}
+			added = append(added, "iOS strings go to "+out)
+		}
+		if a := app.Android; a != nil && s.Android == nil {
+			s.Android = &config.AndroidStrings{Out: path.Join(a.Path, "src/main/res")}
+			added = append(added, "Android strings go to "+s.Android.Out)
+		}
+	}
+	return added
+}
+
+// countApps is the most apps tie.json has on one platform.
+func countApps(cfg *config.Config) int {
+	ios, android := 0, 0
+	for _, a := range cfg.Apps {
+		if a.IOS != nil {
+			ios++
+		}
+		if a.Android != nil {
+			android++
+		}
+	}
+	return max(ios, android)
+}
+
+// localeDirs lists a strings folder's locale folders.
+func localeDirs(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "comments" && e.Name() != "keys" && !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func pluralWord(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 // initAdd adds a platform's apps to an existing tie.json.
@@ -141,6 +261,12 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 		}
 	}
 	sort.Strings(changed)
+	notes := res.Notes
+	if cfg.Strings != nil {
+		for _, n := range stringsOuts(cfg) {
+			notes = append(notes, n+": tie strings writes the shared strings there")
+		}
+	}
 	next := "tie doctor"
 	if cfg.Versions != nil {
 		next = "add the new platform's version to " + cfg.Versions.Source + ", then tie versions and tie doctor"
@@ -148,7 +274,7 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 			next = "add versions/<app>-" + platform + "/package.json, then tie versions and tie doctor"
 		}
 	}
-	return finishInit(c, cfg, cfg.Path, res.Notes, dryRun, changed, nil, next)
+	return finishInit(c, cfg, cfg.Path, notes, dryRun, changed, nil, next)
 }
 
 func finishInit(c common, cfg *config.Config, path string, notes []string, dryRun bool, changed []string, imp *importResult, next string) error {

@@ -21,6 +21,30 @@ jobs:
       - run: go test ./...
       - run: go build ./cmd/tie
 
+  # Runs tie on the end-to-end fixtures (testdata/e2e) and builds them with xcodebuild and Gradle.
+  fixtures:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.8.2"
+      - uses: jdx/mise-action@v4
+        with:
+          mise_toml: |
+            [tools]
+            tuist = "4"
+      - run: brew install xcodegen
+      - run: scripts/build-fixtures.sh
+
   # Pull requests that change tie's code need a changeset (see CONTRIBUTING.md).
   changeset:
     if: github.event_name == 'pull_request'

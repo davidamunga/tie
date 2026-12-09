@@ -20,6 +20,17 @@ go test ./cmd/tie -update
 git diff cmd/tie/testdata
 ```
 
+`testdata/e2e/` holds the end-to-end fixtures: one Notes app whose iOS project is defined three
+ways (`xcodegen`, `tuist`, `xcodeproj`), each with the same Android app, and `split`, an iOS repo
+and an Android repo sharing `shared/`. `TestEndToEnd` runs `tie init`, `versions`, `strings`,
+`icons` and `check` on each and compares the result with `cmd/tie/testdata/e2e/*.golden`. CI's
+`fixtures` job also builds them with xcodebuild and Gradle; to do that locally (Xcode, Gradle and
+the Android SDK; xcodegen and tuist for theirs, or that fixture's iOS build is skipped):
+
+```sh
+scripts/build-fixtures.sh            # or name fixtures: scripts/build-fixtures.sh xcodeproj
+```
+
 ## Changesets
 
 Every pull request that changes tie's behavior adds a changeset: a short note in `.changeset/` that

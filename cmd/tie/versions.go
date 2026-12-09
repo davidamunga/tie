@@ -88,6 +88,11 @@ func versionsCmd(args []string) error {
 		if err != nil {
 			return err
 		}
+		if cfg.Versions == nil {
+			if done, err := removeOld(c, cfg, "versions"); done {
+				return err
+			}
+		}
 		set, err := versions.Load(cfg)
 		if err != nil {
 			return err
@@ -342,7 +347,24 @@ func importVersions(cfg *config.Config, writeConfig bool) (*importResult, error)
 	} else {
 		const file = "versions.json"
 		if _, err := os.Stat(cfg.Abs(file)); err == nil {
-			return nil, fmt.Errorf("%s already exists: add \"versions\": {\"source\": \"%s\"} to tie.json if it's tie's format, or move it", file, file)
+			// A versions.json in tie's format, for these apps: use it as it is.
+			cfg.Versions = &config.Versions{Source: file}
+			set, err := versions.Load(cfg)
+			if err != nil {
+				cfg.Versions = nil
+				return nil, fmt.Errorf("%s already exists and isn't tie's (%v): move it, then run tie versions import", file, err)
+			}
+			res.Source = file
+			res.Notes = append(res.Notes, file+" found: tie uses its versions")
+			fillVersions(res, set)
+			if writeConfig {
+				data, err := cfg.Marshal()
+				if err != nil {
+					return nil, err
+				}
+				return res, os.WriteFile(cfg.Path, data, 0o644)
+			}
+			return res, nil
 		}
 		set, notes := versions.Current(cfg)
 		cfg.Versions = &config.Versions{Source: file}

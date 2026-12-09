@@ -92,8 +92,8 @@ func (m *ymap) get(path ...string) any {
 
 // parseYAML reads the block-mapping subset of YAML that XcodeGen projects use for targets and
 // settings: `key: value` and `key:` with an indented mapping below. A list of plain values is
-// kept as a []string; lists of mappings, anchors and flow collections are kept as plain strings
-// or skipped. That's enough to find app targets and their
+// kept as a []string, and a one-line flow mapping of plain values as a mapping; lists of
+// mappings, anchors and other flow collections are kept as plain strings or skipped. That's enough to find app targets and their
 // bundle ids; it isn't a YAML parser.
 func parseYAML(src string) *ymap {
 	type frame struct {
@@ -163,9 +163,37 @@ func parseYAML(src string) *ymap {
 			pendingKey, pendingIndent = key, indent
 			continue
 		}
+		if m := flowMap(value); m != nil {
+			top.vals[key] = m
+			continue
+		}
 		top.vals[key] = unquoteYAML(value)
 	}
 	return root
+}
+
+// flowMap reads a one-line flow mapping of plain values, {Debug: a.xcconfig, Release: b.xcconfig},
+// or returns nil for anything else (nested collections stay plain strings).
+func flowMap(v string) *ymap {
+	if !strings.HasPrefix(v, "{") || !strings.HasSuffix(v, "}") || strings.ContainsAny(v[1:len(v)-1], "{}[]") {
+		return nil
+	}
+	m := &ymap{vals: map[string]any{}}
+	for _, item := range strings.Split(v[1:len(v)-1], ",") {
+		k, val, ok := strings.Cut(item, ":")
+		if !ok {
+			if strings.TrimSpace(item) == "" {
+				continue
+			}
+			return nil
+		}
+		k = unquoteYAML(strings.TrimSpace(k))
+		if _, seen := m.vals[k]; !seen {
+			m.keys = append(m.keys, k)
+		}
+		m.vals[k] = unquoteYAML(strings.TrimSpace(val))
+	}
+	return m
 }
 
 func stripYAMLComment(line string) string {

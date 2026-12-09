@@ -413,6 +413,7 @@ func readAndroid(root, settings string) ([]AndroidApp, []string) {
 	dir := filepath.Dir(settings)
 	var apps []AndroidApp
 	var notes []string
+	shared, sharedFrom := conventionBuildTypes(dir)
 	walk(dir, func(p string, d fs.DirEntry) {
 		if d.IsDir() || (d.Name() != "build.gradle" && d.Name() != "build.gradle.kts") {
 			return
@@ -446,6 +447,9 @@ func readAndroid(root, settings string) ([]AndroidApp, []string) {
 		if strings.Contains(app.ID, "$") {
 			notes = append(notes, fmt.Sprintf("%s: the applicationId %q is computed; replace it with the literal id in tie.json", where, app.ID))
 		}
+		for name, b := range shared {
+			app.BuildTypes[name] = b
+		}
 		if body, ok := gradle.Block(src, "buildTypes"); ok {
 			for name, b := range gradle.BuildTypes(body) {
 				app.BuildTypes[name] = b
@@ -453,7 +457,48 @@ func readAndroid(root, settings string) ([]AndroidApp, []string) {
 		}
 		apps = append(apps, AndroidApp{Module: module, Project: rel(root, settings), App: app})
 	})
+	if len(apps) > 0 && sharedFrom != "" {
+		notes = append(notes, fmt.Sprintf("%s: read the apps' build types from this convention plugin; check them in tie.json", rel(root, sharedFrom)))
+	}
 	return apps, notes
+}
+
+// conventionBuildTypes reads the build types a convention plugin in build-logic/ or buildSrc/
+// declares for application modules, which their own build files then don't. It returns them and
+// the script they're in, or nothing when no script or more than one declares them.
+func conventionBuildTypes(gradleRoot string) (map[string]config.Build, string) {
+	var found []string
+	var types map[string]config.Build
+	for _, sub := range []string{"build-logic", "buildSrc"} {
+		filepath.WalkDir(filepath.Join(gradleRoot, sub), func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() && (d.Name() == "build" || d.Name() == ".gradle") {
+				return filepath.SkipDir
+			}
+			if d.IsDir() || !(strings.HasSuffix(p, ".kts") || strings.HasSuffix(p, ".gradle") || strings.HasSuffix(p, ".kt")) {
+				return nil
+			}
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return nil
+			}
+			src := gradle.StripComments(string(data))
+			if !strings.Contains(src, "ApplicationExtension") && !appPlugin.MatchString(src) {
+				return nil
+			}
+			if body, ok := gradle.Block(src, "buildTypes"); ok {
+				found = append(found, p)
+				types = gradle.BuildTypes(body)
+			}
+			return nil
+		})
+	}
+	if len(found) != 1 {
+		return nil, ""
+	}
+	return types, found[0]
 }
 
 // --- shared ---

@@ -20,13 +20,18 @@ const Changesets = "changesets"
 type App struct {
 	IOS     *Version
 	Android *Version
+	// Other keeps the versions of platforms this tie.json doesn't have, as written: a
+	// versions.json shared by an iOS repo and an Android repo has both, and each repo writes the
+	// other's back unchanged.
+	Other map[string]string
 }
 
 // Set is every app's versions, by app name.
 type Set map[string]App
 
 // Load reads the versions source tie.json names. Every app and platform in tie.json must have a
-// version, and the source can't name apps or platforms tie.json doesn't have.
+// version, and the source can't name apps tie.json doesn't have. It can name a platform an app
+// doesn't have here (the file may be shared with the other platform's repo): tie keeps it.
 func Load(cfg *config.Config) (Set, error) {
 	if cfg.Versions == nil {
 		return nil, errors.New(`tie.json has no "versions" block: run tie versions import to start from the projects' current versions`)
@@ -79,7 +84,14 @@ func parse(cfg *config.Config, data []byte) (Set, error) {
 			case p == "android" && app.Android != nil:
 				dst = &a.Android
 			case p == "ios" || p == "android":
-				errs = append(errs, fmt.Sprintf("%s.%s: %s has no %s app in tie.json", name, p, name, platformName(p)))
+				if _, err := Parse(s); err != nil {
+					errs = append(errs, fmt.Sprintf("%s.%s: %v", name, p, err))
+					continue
+				}
+				if a.Other == nil {
+					a.Other = map[string]string{}
+				}
+				a.Other[p] = s
 				continue
 			default:
 				errs = append(errs, fmt.Sprintf("%s.%s: unknown key (use ios and android)", name, p))
@@ -127,9 +139,13 @@ func (s Set) Marshal() []byte {
 		var parts []string
 		if a.IOS != nil {
 			parts = append(parts, fmt.Sprintf(`"ios": %q`, a.IOS.String()))
+		} else if v, ok := a.Other["ios"]; ok {
+			parts = append(parts, fmt.Sprintf(`"ios": %q`, v))
 		}
 		if a.Android != nil {
 			parts = append(parts, fmt.Sprintf(`"android": %q`, a.Android.String()))
+		} else if v, ok := a.Other["android"]; ok {
+			parts = append(parts, fmt.Sprintf(`"android": %q`, v))
 		}
 		fmt.Fprintf(&b, "  %q: { %s }", name, strings.Join(parts, ", "))
 		if i < len(names)-1 {

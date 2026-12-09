@@ -95,10 +95,20 @@ func TestSource(t *testing.T) {
 		t.Errorf("round trip: %v", err)
 	}
 
+	// A platform an app doesn't have here (versions.json shared with the other platform's repo)
+	// is kept, and written back as it was.
+	shared, err := parse(cfg, []byte(`{"client": {"ios": "1.4.0", "android": "1.3.2"}, "admin": {"ios": "1.0.0", "android": "0.1.0"}}`))
+	if err != nil || shared["admin"].IOS != nil {
+		t.Fatalf("shared: %v %+v", err, shared)
+	}
+	if got := string(shared.Marshal()); !strings.Contains(got, `"admin": { "ios": "1.0.0", "android": "0.1.0" }`) {
+		t.Errorf("shared Marshal:\n%s", got)
+	}
+
 	for in, msg := range map[string]string{
 		`{"client": {"ios": "1.4.0", "android": "1.3.2"}}`:                                                "admin has no versions",
 		`{"client": {"ios": "1.4.0"}, "admin": {"android": "0.1.0"}}`:                                     "client has no Android version",
-		`{"client": {"ios": "1.4.0", "android": "1.3.2"}, "admin": {"android": "0.1.0", "ios": "1.0.0"}}`: "admin has no iOS app",
+		`{"client": {"ios": "1.4.0", "android": "1.3.2"}, "admin": {"android": "0.1.0", "ios": "1.0"}}`:   "admin.ios",
 		`{"client": {"ios": "1.4", "android": "1.3.2"}, "admin": {"android": "0.1.0"}}`:                   "client.ios",
 		`{"client": {"ios": "1.4.0", "android": "1.3.2", "web": "1.0.0"}, "admin": {"android": "0.1.0"}}`: "client.web: unknown key",
 		`{"client": {"ios": "1.4.0", "android": "1.3.2"}, "admin": {"android": "0.1.0"}, "x": {}}`:        "x isn't an app",

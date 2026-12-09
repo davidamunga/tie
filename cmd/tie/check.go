@@ -64,6 +64,15 @@ func checkCmd(args []string) error {
 	for _, g := range generators {
 		known[g.name] = true
 		if !g.enabled(cfg) {
+			// Files it wrote before its block left tie.json.
+			cs, err := gen.Run(cfg.Root, m, g.name, nil, gen.Options{Check: true})
+			if err != nil {
+				return err
+			}
+			for i := range cs {
+				cs[i].Detail = fmt.Sprintf("tie.json has no %s block now", g.name)
+			}
+			changes = append(changes, cs...)
 			continue
 		}
 		ran++
@@ -125,4 +134,31 @@ func nonNilChanges(c []gen.Change) []gen.Change {
 		return []gen.Change{}
 	}
 	return c
+}
+
+// removeOld deletes the files owner wrote, now that tie.json has no block for it, and says
+// whether there were any: a command whose block is gone cleans up after itself once.
+func removeOld(c common, cfg *config.Config, owner string) (bool, error) {
+	m, err := manifest.Load(cfg.Root)
+	if err != nil {
+		return false, err
+	}
+	if len(m.Owned(owner)) == 0 {
+		return false, nil
+	}
+	changes, err := gen.Run(cfg.Root, m, owner, nil, gen.Options{})
+	if err != nil {
+		return true, err
+	}
+	if err := m.Save(cfg.Root, versionString()); err != nil {
+		return true, err
+	}
+	if c.json {
+		return true, printJSON(struct {
+			Files []gen.Change `json:"files"`
+		}{nonNilChanges(changes)})
+	}
+	fmt.Fprintf(stdout, "tie.json has no %s block, so tie removed the files it wrote for it:\n", owner)
+	printChanges(changes)
+	return true, nil
 }

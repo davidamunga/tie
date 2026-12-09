@@ -230,7 +230,11 @@ func (r *reader) read(base string) *Catalog {
 			name := strings.TrimPrefix(k, InfoPlistPrefix)
 			switch {
 			case !plistKey.MatchString(name):
-				r.fail(e.File, k, "ios.infoPlist keys end with the Info.plist key: ios.infoPlist.NSCameraUsageDescription")
+				if guess := infoPlistKey(name); guess != "" {
+					r.fail(e.File, k, "ios.infoPlist keys end with the Info.plist key: rename it %s%s", InfoPlistPrefix, guess)
+				} else {
+					r.fail(e.File, k, "ios.infoPlist keys end with the Info.plist key, e.g. %sNSCameraUsageDescription", InfoPlistPrefix)
+				}
 			case e.Plural || len(cat.Args[k]) > 0:
 				r.fail(e.File, k, "Info.plist text takes no placeholders or plural forms")
 			}
@@ -537,7 +541,12 @@ func (r *reader) checkLocale(cat *Catalog, l *Locale) {
 		if len(missing) > 3 {
 			missing, more = missing[:3], ", …"
 		}
-		r.warn(r.rel(filepath.Join(r.dir, l.Tag)), "", "%d keys fall back to %s (%s%s)", len(cat.Keys)-len(l.Entries), cat.Base, strings.Join(missing, ", "), more)
+		n := len(cat.Keys) - len(l.Entries)
+		what := fmt.Sprintf("%d keys fall back", n)
+		if n == 1 {
+			what = "1 key falls back"
+		}
+		r.warn(r.rel(filepath.Join(r.dir, l.Tag)), "", "%s to %s (%s%s)", what, cat.Base, strings.Join(missing, ", "), more)
 	}
 }
 
@@ -634,4 +643,28 @@ func (r *reader) platformOnly(cat *Catalog) {
 			r.warn(r.rel(filepath.Join(r.dir, cat.Base)), "", "%d %s keys are ignored: tie.json has no strings.%s (%s)", len(keys), strings.TrimSuffix(prefix, "."), platform, keys[0])
 		}
 	}
+}
+
+// usageKeys are the Info.plist keys apps most often translate: the permission prompts.
+var usageKeys = []string{
+	"NSBluetoothAlwaysUsageDescription", "NSCalendarsUsageDescription", "NSCalendarsFullAccessUsageDescription",
+	"NSCameraUsageDescription", "NSContactsUsageDescription", "NSFaceIDUsageDescription",
+	"NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription", "NSLocalNetworkUsageDescription",
+	"NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationWhenInUseUsageDescription",
+	"NSMicrophoneUsageDescription", "NSMotionUsageDescription", "NSPhotoLibraryAddUsageDescription",
+	"NSPhotoLibraryUsageDescription", "NSRemindersUsageDescription", "NSSpeechRecognitionUsageDescription",
+	"NSUserTrackingUsageDescription", "CFBundleDisplayName", "CFBundleName",
+}
+
+// infoPlistKey is the Info.plist key a friendlier name stands for (faceIdUsage:
+// NSFaceIDUsageDescription), or "" when it isn't one tie knows.
+func infoPlistKey(name string) string {
+	n := strings.ToLower(name)
+	for _, k := range usageKeys {
+		l := strings.ToLower(k)
+		if n == l || "ns"+n+"description" == l || "ns"+n == l || "cfbundle"+n == l {
+			return k
+		}
+	}
+	return ""
 }

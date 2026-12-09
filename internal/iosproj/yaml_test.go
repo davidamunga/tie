@@ -101,3 +101,18 @@ targets:
     templates:
       - App
 `
+
+// tie's own fixes write configFiles as a one-line flow mapping, so it must read them back.
+func TestYAMLFlowMapping(t *testing.T) {
+	doc := parseYAML(`targets:
+  App:
+    configFiles: {Debug: App/Version.xcconfig, "Release": 'App/Version.xcconfig'}
+    sources: {path: [A, B]}
+`)
+	if got := doc.get("targets", "App", "configFiles", "Release"); got != "App/Version.xcconfig" {
+		t.Errorf("configFiles.Release = %v", got)
+	}
+	if got, ok := doc.get("targets", "App", "sources").(string); !ok || got != "{path: [A, B]}" {
+		t.Errorf("a nested flow collection stays a string: %#v", doc.get("targets", "App", "sources"))
+	}
+}

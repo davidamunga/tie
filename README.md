@@ -34,9 +34,11 @@ tie check     # in CI: fail when a generated file is out of date
 
 `tie init` finds apps by their project files, not folder names: an `.xcodeproj`, XcodeGen's
 `project.yml` or Tuist's `Project.swift`, and Gradle modules that apply the Android application
-plugin. It reads each app's id and its build configurations, with their id suffixes. When it finds
-more than one project for a platform, it asks you to pick one with `--ios <path>` or
-`--android <path>`.
+plugin. It reads each app's id and its build configurations, with their id suffixes, and build
+types a convention plugin in `build-logic/` or `buildSrc/` declares. When it finds more than one
+project for a platform, it asks you to pick one with `--ios <path>` or `--android <path>`. Sources
+already in the repo are used as they are: `versions.json` or Changesets' `versions/`, i18next
+strings in `strings/`, `i18n/` or `locales/`, and icons in `icons/`.
 
 ### Versions
 
@@ -171,6 +173,26 @@ white or black text, whichever reads at 4.5:1 or better on the band's colour.
 Play Store icon or largest launcher icon) and takes over the icon files, removing the ones tie's
 replace (a `ic_launcher.webp` beside tie's `ic_launcher.png` would fail the build).
 
+### Adopting tie in an existing project
+
+Each step is a pull request of its own, and `tie check` passes after each one.
+
+1. `tie init`: tie.json and versions.json from the projects' current values. `tie check` then
+   names each place that still sets a version (a `MARKETING_VERSION` build setting, a
+   `versionCode` in Gradle).
+2. `tie versions setup` lists what to change in each project; do it, then `tie versions`.
+3. `tie strings import`: your strings move to `strings/`, and tie writes them to its own files
+   (`Tie.xcstrings`, `values/tie_strings.xml`) beside yours. Resource names don't change, so the
+   code builds as it is.
+4. `tie icons import`, then add `icons.badges`. If the project draws its own badges (a script, or
+   a badge layer in the adaptive icon), remove them, or debug builds show two.
+5. `tie check` in CI.
+
+`tie doctor` reports what's left at any step, with the fix; `tie doctor --json` is the same list
+for a coding agent. Every block of tie.json is optional, so a repo can stop after any step: one
+that has its own strings pipeline can still take tie's versions and icons. Remove a block and
+`tie check` lists the files tie wrote for it; its command deletes them.
+
 ### One platform now, the other later
 
 A repo with only an iOS app or only an Android app is fully supported. When you add the other
@@ -179,6 +201,26 @@ platform:
 ```sh
 tie init --add android
 ```
+
+Then add its version to versions.json and run tie's commands: the strings you already have appear
+on the new platform at once.
+
+### iOS and Android in separate repos
+
+Put strings, icons and versions.json in a repo both apps check out (a git submodule at `shared/`,
+say), and give each repo a one-platform tie.json whose sources point into it:
+
+```json
+{
+  "version": 1,
+  "apps": { "notes": { "ios": { "id": "com.example.notes", "path": "Notes" } } },
+  "strings": { "source": "shared/strings", "base": "en-US", "ios": { "out": "Notes/Resources" } },
+  "icons": { "source": "shared/icons" },
+  "versions": { "source": "shared/versions.json" }
+}
+```
+
+versions.json keeps both platforms' versions; a repo bumps its own and leaves the other's as it is.
 
 ### tie.json
 

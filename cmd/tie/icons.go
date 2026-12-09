@@ -76,6 +76,9 @@ func iconsCmd(args []string) error {
 	switch sub {
 	case "":
 		if cfg.Icons == nil {
+			if done, err := removeOld(c, cfg, "icons"); done {
+				return err
+			}
 			return errors.New(`tie.json has no icons block: run tie icons import, or add one ("icons": {"source": "icons"})`)
 		}
 		return writeIcons(c, cfg, force, nil)

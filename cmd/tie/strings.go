@@ -85,6 +85,9 @@ func stringsCmd(args []string) error {
 			return err
 		}
 		if cfg.Strings == nil {
+			if done, err := removeOld(c, cfg, "strings"); done {
+				return err
+			}
 			return errors.New(`tie.json has no strings block: run tie strings import, or add one ("strings": {"source": "strings", "base": "en-US", ...})`)
 		}
 		return writeStrings(c, cfg, force)

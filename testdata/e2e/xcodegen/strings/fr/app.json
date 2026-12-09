@@ -1,0 +1,9 @@
+{
+  "app": {
+    "save": "Enregistrer",
+    "greeting": "Bonjour, {{name}} !",
+    "notes_one": "{{count}} note",
+    "notes_many": "{{count}} de notes",
+    "notes_other": "{{count}} notes"
+  }
+}

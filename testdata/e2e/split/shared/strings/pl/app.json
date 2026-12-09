@@ -1,0 +1,11 @@
+{
+  "app": {
+    "title": "Notatki",
+    "save": "Zapisz",
+    "greeting": "Cześć, {{name}}!",
+    "notes_one": "{{count}} notatka",
+    "notes_few": "{{count}} notatki",
+    "notes_many": "{{count}} notatek",
+    "notes_other": "{{count}} notatki"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "app.title": "The app's name, on the home screen and in the title bar",
+  "app.greeting": "Greets the user by first name"
+}
