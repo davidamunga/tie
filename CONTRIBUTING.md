@@ -8,6 +8,10 @@ go build -o bin/tie ./cmd/tie
 tie uses Go's standard library only (`golang.org/x/image` joins it for icons). Please keep it
 that way: one binary, nothing else to install.
 
+Coding agents: [AGENTS.md](AGENTS.md) has the rules tie's code keeps. Everyone: please follow the
+[code of conduct](CODE_OF_CONDUCT.md), and report security problems privately, as
+[SECURITY.md](SECURITY.md) says.
+
 ## Tests and fixtures
 
 `testdata/` holds small real projects: `ios-only` (a plain `.xcodeproj`, made with XcodeGen and

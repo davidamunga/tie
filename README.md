@@ -257,6 +257,12 @@ too) records what tie wrote. tie never replaces a file it didn't write, unless y
 
 Every command takes `--json` for scripts and coding agents, and `--config <path>`.
 
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and
+[AGENTS.md](AGENTS.md) if a coding agent does the work. Report security problems privately, as
+[SECURITY.md](SECURITY.md) says.
+
 ## License
 
 MIT. Release archives include `THIRD_PARTY_NOTICES` for the Go modules tie is built with.

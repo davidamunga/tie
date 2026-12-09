@@ -1,0 +1,16 @@
+name: Feature request
+description: Something tie should manage or check.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you do by hand today, on which platform, and what goes wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What tie could do
+      description: The command, tie.json key or check you have in mind, if any.
