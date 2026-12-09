@@ -38,13 +38,18 @@ project you already have.
 
 ## Quick start
 
-Install tie (Go 1.24 or later):
+Install tie:
 
 ```sh
-go install github.com/davidamunga/tie/cmd/tie@latest
+brew install davidamunga/tap/tie
 ```
 
-A Homebrew formula (`brew install davidamunga/tap/tie`) comes with the first release.
+Or with [mise](https://mise.jdx.dev): `mise use -g github:davidamunga/tie`. With Go 1.24 or later:
+`go install github.com/davidamunga/tie/cmd/tie@latest`. Each
+[release](https://github.com/davidamunga/tie/releases) also has archives for macOS, Linux and
+Windows, and `.deb`, `.rpm` and `.apk` packages, all with
+[build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
+`gh attestation verify <file> --repo davidamunga/tie`.
 
 At the root of your repo, let tie find your apps:
 
@@ -92,10 +97,12 @@ jobs:
   tie:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: stable }
-      - run: go install github.com/davidamunga/tie/cmd/tie@latest
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v4
+        with:
+          mise_toml: |
+            [tools]
+            "github:davidamunga/tie" = "0.1"
       - run: tie check
 ```
 

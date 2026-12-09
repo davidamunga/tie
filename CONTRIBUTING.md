@@ -80,4 +80,6 @@ A change to tie.json's keys changes `tie.schema.json` too; a test checks they ma
 The release workflow checks the tag matches `version.txt`, builds every platform with GoReleaser,
 publishes a GitHub release with that version's `CHANGELOG.md` section as its notes and
 `tie.schema.json` attached, and updates the Homebrew tap. It needs a `HOMEBREW_TAP_TOKEN` repo
-secret that can push to `davidamunga/homebrew-tap`.
+secret that can push to `davidamunga/homebrew-tap`. It also attaches `.deb`, `.rpm` and `.apk` packages and
+attests every file's build provenance. The `release-config` CI job builds a snapshot release on
+every pull request, so a broken `.goreleaser.yaml` shows up before the tag.

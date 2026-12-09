@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: write # create the GitHub release
+  id-token: write # sign the build provenance
+  attestations: write # store it
 
 jobs:
   release:
@@ -43,3 +45,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A token that can push to davidamunga/homebrew-tap (repo secret).
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # Build provenance for every release file: gh attestation verify <file> --repo davidamunga/tie
+      - uses: actions/attest@v4
+        with:
+          subject-checksums: ./dist/checksums.txt
