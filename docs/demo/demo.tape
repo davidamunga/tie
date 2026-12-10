@@ -10,7 +10,7 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 18
 Set LineHeight 1.35
 Set Width 1280
-Set Height 820
+Set Height 1000
 Set Padding 28
 Set WindowBar Colorful
 Set WindowBarSize 36
@@ -35,7 +35,7 @@ Sleep 3.5s
 Ctrl+L
 
 # 2. Write both platforms' files.
-Type "tie versions && tie strings && tie icons" Sleep 300ms Enter
+Type "tie sync" Sleep 300ms Enter
 Sleep 3s
 Ctrl+L
 
@@ -44,7 +44,7 @@ Type "tie check" Sleep 300ms Enter
 Sleep 1.5s
 Type "# Bump the version once: both apps get it" Enter
 Sleep 400ms
-Type "tie versions bump notes minor" Sleep 300ms Enter
+Type "tie bump minor" Sleep 300ms Enter
 Sleep 3s
 Ctrl+L
 

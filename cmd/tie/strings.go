@@ -57,46 +57,6 @@ func sourceError(problems []l10n.Problem) error {
 	return fmt.Errorf("strings: %d problems in the source:\n  %s", len(lines), strings.Join(lines, "\n  "))
 }
 
-func stringsCmd(args []string) error {
-	var c common
-	var force, accept bool
-	var iosFile, androidFile, area string
-	fs := newFlags("strings", &c)
-	fs.BoolVar(&force, "force", false, "replace strings files tie didn't write")
-	fs.StringVar(&iosFile, "ios", "", "import: the .xcstrings or .strings file to read")
-	fs.StringVar(&androidFile, "android", "", "import: the strings.xml to read")
-	fs.StringVar(&area, "area", "app", "import: the area the strings go under (strings/<locale>/<area>.json)")
-	fs.BoolVar(&accept, "accept", false, "import: merge the matches the report proposes")
-	pos, err := parseArgs(fs, args)
-	if err != nil {
-		return err
-	}
-	sub := ""
-	if len(pos) > 0 {
-		sub, pos = pos[0], pos[1:]
-	}
-	if len(pos) > 0 {
-		return usageError{fmt.Errorf("strings: unexpected argument %q", pos[0])}
-	}
-	switch sub {
-	case "":
-		cfg, err := config.Load(c.config)
-		if err != nil {
-			return err
-		}
-		if cfg.Strings == nil {
-			if done, err := removeOld(c, cfg, "strings"); done {
-				return err
-			}
-			return errors.New(`tie.json has no strings block: run tie strings import, or add one ("strings": {"source": "strings", "base": "en-US", ...})`)
-		}
-		return writeStrings(c, cfg, force)
-	case "import":
-		return stringsImport(c, iosFile, androidFile, area, accept)
-	}
-	return usageError{fmt.Errorf("strings: unknown command %q (import)", sub)}
-}
-
 func writeStrings(c common, cfg *config.Config, force bool) error {
 	cat, problems := l10n.Read(cfg)
 	if cat == nil {
@@ -276,7 +236,7 @@ func stringsImport(c common, iosFile, androidFile, area string, accept bool) err
 		}
 		fmt.Fprintf(stdout, "%d strings match on both platforms, %d are Android only, %d iOS only, %d left where they are.\n",
 			len(report.Matches), len(report.AndroidOnly), len(report.IOSOnly), len(report.Skipped))
-		fmt.Fprintf(stdout, "Wrote %s. Check the matches, then run:\n  tie strings import --accept", rel(cfg, reportPath))
+		fmt.Fprintf(stdout, "Wrote %s. Check the matches, then run:\n  tie import strings --accept", rel(cfg, reportPath))
 		if iosFile != "" {
 			fmt.Fprintf(stdout, " --ios %s", iosFile)
 		}
@@ -349,13 +309,13 @@ func stringsImport(c common, iosFile, androidFile, area string, accept bool) err
 		fmt.Fprintf(stdout, "\niOS code that reads these %d strings must now name the %s table (tableName: %q, or table: %q),\nthen delete them from the old table:\n", len(report.IOSCallSites), l10n.Table(s), l10n.Table(s), l10n.Table(s))
 		for i, k := range report.IOSCallSites {
 			if i == 10 {
-				fmt.Fprintf(stdout, "  … and %d more (in the report: tie strings import --json)\n", len(report.IOSCallSites)-10)
+				fmt.Fprintf(stdout, "  … and %d more (in the report: tie import strings --json)\n", len(report.IOSCallSites)-10)
 				break
 			}
 			fmt.Fprintf(stdout, "  %q\n", k)
 		}
 	}
-	fmt.Fprintln(stdout, "\nNext: tie strings, then tie doctor")
+	fmt.Fprintln(stdout, "\nNext: tie sync strings, then tie doctor")
 	return nil
 }
 

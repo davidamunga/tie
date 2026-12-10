@@ -75,11 +75,11 @@ exist.
 ### Commands
 
 ```sh
-tie versions                                # Write the version files from versions.json.
-tie versions bump notes minor               # Change 2.4.0 to 2.5.0, then write the files.
-tie versions set notes 3.0.0 --platform ios # Set the iOS version only.
-tie versions import                         # Read the current versions from the projects.
-tie versions setup                          # Show the project changes that are necessary.
+tie sync versions                  # Write the version files from versions.json.
+tie bump minor notes               # Change 2.4.0 to 2.5.0, then write the files.
+tie bump 3.0.0 notes --platform ios # Set the iOS version only.
+tie import versions                # Read the current versions from the projects.
+tie doctor                         # Show the project changes that are necessary.
 ```
 
 If the repository has only one app, you can omit the app name.
@@ -160,7 +160,7 @@ Add a `strings` block to `tie.json`:
 
 ### The generated files for iOS
 
-`tie strings` writes `Tie.xcstrings`, a String Catalog with all the locales, plurals and comments.
+`tie sync` writes `Tie.xcstrings`, a String Catalog with all the locales, plurals and comments.
 
 - tie writes the file in the format that Xcode uses. When you open the file in Xcode, Xcode does
   not change it.
@@ -174,7 +174,7 @@ these keys for `Info.plist` text, for example `ios.infoPlist.NSCameraUsageDescri
 
 ### The generated files for Android
 
-`tie strings` writes these files:
+`tie sync` writes these strings files:
 
 - `values*/tie_strings.xml`, for example `values-pt-rBR/tie_strings.xml` and
   `values-b+zh+Hans/tie_strings.xml`. tie does not change your `strings.xml` files.
@@ -200,7 +200,7 @@ tie changes each dot in a key to an underscore. The key `calls.room.joined` beco
 
 ### Errors in the source
 
-These errors stop `tie strings` and make `tie check` fail:
+These errors stop `tie sync` and make `tie check` fail:
 
 - A translation does not contain a placeholder of the base text.
 - A plural does not have an `_other` form.
@@ -215,7 +215,7 @@ To move the current strings of an app into `strings/`, use this procedure:
 1. Run the import command. The `--area` option sets the name of the file in each locale folder:
 
    ```sh
-   tie strings import --area settings
+   tie import strings --area settings
    ```
 
    tie reads the `strings.xml` files and `Localizable.xcstrings`. To read different files, use
@@ -227,7 +227,7 @@ To move the current strings of an app into `strings/`, use this procedure:
 3. Run the command again with `--accept`:
 
    ```sh
-   tie strings import --area settings --accept
+   tie import strings --area settings --accept
    ```
 
 Each string keeps its name. Thus, `R.string.save_note` and `Text("Save")` continue to operate.
@@ -289,7 +289,7 @@ the color that gives a contrast ratio of 4.5:1 or more on the color of the band.
 
 ### The generated files for iOS
 
-`tie icons` writes these files in the asset catalog of the app (`apps.<app>.ios.assets`):
+`tie sync` writes these icon files in the asset catalog of the app (`apps.<app>.ios.assets`):
 
 - `AppIcon.appiconset`.
 - One icon set for each badge, for example `AppIcon-Debug` and `AppIcon-Internal`.
@@ -300,7 +300,7 @@ the fix.
 
 ### The generated files for Android
 
-`tie icons` writes these files:
+`tie sync` writes these icon files:
 
 - A badged icon in `src/<buildType>/res` for each build type with a badge.
 - `play-store-icon.png` (512 × 512 pixels) for the Play Console.
@@ -317,7 +317,7 @@ more use the adaptive icon.
 
 ### Move a current icon to tie
 
-`tie icons import` copies the current icon of each app into `icons/`:
+`tie import icons` copies the current icon of each app into `icons/`:
 
 - From iOS, tie copies the 1024 × 1024 icon.
 - From Android, tie copies the Play Store icon. If there is no Play Store icon, tie copies the
@@ -334,14 +334,14 @@ Do each step in a different pull request. After each step, `tie check` passes.
    projects. Then `tie check` shows each location that sets a version, for example a
    `MARKETING_VERSION` build setting or a `versionCode` in Gradle.
 
-2. Run `tie versions setup`. Do the changes that it shows in each project. Then run
-   `tie versions`.
+2. Run `tie doctor`. Do the changes that it shows in each project. Then run
+   `tie sync versions`.
 
-3. Run `tie strings import`. tie moves your strings into `strings/`. tie writes them to its own
+3. Run `tie import strings`. tie moves your strings into `strings/`. tie writes them to its own
    files (`Tie.xcstrings` and `values/tie_strings.xml`). The resource names do not change, thus
    you can build the code without changes.
 
-4. Run `tie icons import`, then add `icons.badges` to `tie.json`. If the project adds its own
+4. Run `tie import icons`, then add `icons.badges` to `tie.json`. If the project adds its own
    badges with a script or an adaptive icon layer, remove them. If you do not remove them, debug
    builds show two badges.
 
@@ -354,23 +354,22 @@ Each block of `tie.json` is optional. You can stop after each step. For example,
 its own strings procedure can use tie for versions and icons only.
 
 To stop the use of a block, remove it from `tie.json`. Then `tie check` shows the files that tie
-wrote for that block. Run the command of the block, for example `tie strings`, to delete these
-files.
+wrote for that block. Run `tie sync` to delete these files.
 
 ## Add a second platform
 
 tie fully supports a repository with only an iOS app or only an Android app. To add the other
 platform later, do these steps:
 
-1. Add the platform to `tie.json`:
+1. Run `tie init` again. It finds the apps of the new platform and adds them to `tie.json`:
 
    ```sh
-   tie init --add android
+   tie init
    ```
 
 2. Add the version of the new platform to `versions.json`.
 
-3. Run `tie versions`, `tie strings` and `tie icons`.
+3. Run `tie sync`.
 
 The new platform gets all the strings and icons that the repository already has.
 
@@ -510,7 +509,7 @@ these conditions occurs:
 For each problem, `tie check` shows the file and the command that corrects it.
 
 tie does not replace a foreign file. To replace a foreign file, use `--force` with the command,
-for example `tie strings --force`.
+for example `tie sync strings --force`.
 
 All commands accept these options:
 

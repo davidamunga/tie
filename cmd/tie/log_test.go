@@ -32,11 +32,11 @@ func tieSplit(t *testing.T, dir string, args ...string) (string, string, error) 
 	return out.String(), errOut.String(), err
 }
 
-// written is a fixture where tie init and tie versions already ran.
+// written is a fixture where tie init and tie sync versions already ran.
 func written(t *testing.T) string {
 	t.Helper()
 	dir := fixture(t, "both")
-	for _, args := range [][]string{{"init"}, {"versions"}} {
+	for _, args := range [][]string{{"init"}, {"sync", "versions"}} {
 		if out, err := tie(t, dir, args...); err != nil {
 			t.Fatalf("tie %s: %v\n%s", args[0], err, out)
 		}

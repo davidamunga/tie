@@ -103,7 +103,7 @@ var ErrForeign = errors.New("tie didn't write these files, so it won't replace t
 // Run writes (or checks) owner's outputs under root and records them in m. Files that owner
 // wrote before but no longer generates are deleted, unless they were edited by hand.
 func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Options) ([]Change, error) {
-	fix := "run tie " + owner
+	fix := "run tie sync " + owner
 	var changes []Change
 	seen := map[string]bool{}
 	var foreign []string
@@ -113,12 +113,12 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 			return nil, err
 		}
 		if seen[o.Path] {
-			return nil, fmt.Errorf("tie %s generates %s twice", owner, o.Path)
+			return nil, fmt.Errorf("tie sync %s writes %s twice", owner, o.Path)
 		}
 		seen[o.Path] = true
 		entry, inManifest := m.Files[o.Path]
 		if inManifest && entry.Owner != owner {
-			return nil, fmt.Errorf("%s is written by both tie %s and tie %s: give them different paths in tie.json", o.Path, entry.Owner, owner)
+			return nil, fmt.Errorf("%s is written by both tie sync %s and tie sync %s: give them different paths in tie.json", o.Path, entry.Owner, owner)
 		}
 		want, err := Hash(o.Kind, o.Data)
 		if err != nil {
@@ -148,7 +148,7 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 			c.Status = Unchanged
 		case exists && !inManifest && !opt.Force:
 			c.Status, c.Detail = Foreign, "exists, and tie didn't write it"
-			c.Fix = fmt.Sprintf("move it out of the way, or run tie %s --force to replace it", owner)
+			c.Fix = fmt.Sprintf("move it out of the way, or run tie sync %s --force to replace it", owner)
 			foreign = append(foreign, o.Path)
 		case opt.Check && !exists:
 			c.Status, c.Fix = Missing, fix

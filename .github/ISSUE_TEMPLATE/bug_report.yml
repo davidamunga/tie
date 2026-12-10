@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: tie version
-      description: The output of `tie version`.
+      description: The output of `tie --version`.
     validations:
       required: true
   - type: input

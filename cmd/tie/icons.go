@@ -53,41 +53,6 @@ func iconsError(problems []icons.Problem) error {
 	return fmt.Errorf("icons: %d problems:\n  %s", len(lines), strings.Join(lines, "\n  "))
 }
 
-func iconsCmd(args []string) error {
-	var c common
-	var force bool
-	fs := newFlags("icons", &c)
-	fs.BoolVar(&force, "force", false, "replace icon files tie didn't write")
-	pos, err := parseArgs(fs, args)
-	if err != nil {
-		return err
-	}
-	sub := ""
-	if len(pos) > 0 {
-		sub, pos = pos[0], pos[1:]
-	}
-	if len(pos) > 0 {
-		return usageError{fmt.Errorf("icons: unexpected argument %q", pos[0])}
-	}
-	cfg, err := config.Load(c.config)
-	if err != nil {
-		return err
-	}
-	switch sub {
-	case "":
-		if cfg.Icons == nil {
-			if done, err := removeOld(c, cfg, "icons"); done {
-				return err
-			}
-			return errors.New(`tie.json has no icons block: run tie icons import, or add one ("icons": {"source": "icons"})`)
-		}
-		return writeIcons(c, cfg, force, nil)
-	case "import":
-		return iconsImport(c, cfg)
-	}
-	return usageError{fmt.Errorf("icons: unknown command %q (import)", sub)}
-}
-
 // writeIcons writes the icons; removed lists files import deleted, to report with them.
 func writeIcons(c common, cfg *config.Config, force bool, removed []string) error {
 	outs, problems := icons.Plan(cfg)
@@ -207,7 +172,7 @@ func iconsImport(c common, cfg *config.Config) error {
 		}
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("found no icon for %s: add %s, then run tie icons --force", strings.Join(missing, ", "), icons.SourcePath(cfg, missing[0]))
+		return fmt.Errorf("found no icon for %s: add %s, then run tie sync icons --force", strings.Join(missing, ", "), icons.SourcePath(cfg, missing[0]))
 	}
 
 	// The files tie will write, ignoring the project's files they clash with: import removes those.

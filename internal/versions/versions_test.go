@@ -75,7 +75,7 @@ func testConfig(t *testing.T, root string) *config.Config {
 
 func TestSource(t *testing.T) {
 	cfg := testConfig(t, t.TempDir())
-	if _, err := Load(cfg); err == nil || !strings.Contains(err.Error(), "tie versions import") {
+	if _, err := Load(cfg); err == nil || !strings.Contains(err.Error(), "tie import versions") {
 		t.Fatalf("missing file: %v", err)
 	}
 	good := `{"client": {"ios": "1.4.0", "android": "1.3.2"}, "admin": {"android": "0.1.0"}}`

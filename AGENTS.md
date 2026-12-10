@@ -28,7 +28,7 @@ and why.
 
 | Path | What it is |
 |---|---|
-| `cmd/tie/` | The CLI: one file per command (`init.go`, `versions.go`, `strings.go`, `icons.go`, `check.go`). Each generator registers itself in the `generators` slice in `check.go`. |
+| `cmd/tie/` | The CLI: `init.go`, `sync.go`, `import.go`, `check.go` (check and doctor), and one file per area (`versions.go` with `tie bump`, `strings.go`, `icons.go`). Each area registers itself in the `generators` slice in `check.go`. |
 | `internal/config` | tie.json: reading, validating, writing. Its keys must match `tie.schema.json` (a test checks). |
 | `internal/detect` | Finds apps by project files, not folder names. Used by `tie init`. |
 | `internal/gen` | Writes or checks a command's outputs against the manifest. Every command goes through `gen.Run`. |

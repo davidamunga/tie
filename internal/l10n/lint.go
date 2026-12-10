@@ -94,7 +94,7 @@ func lintIOS(cfg *config.Config, cat *Catalog, p *iosproj.Project, app *config.I
 		if len(missing) > 0 {
 			fix := "in Xcode, select the project → Info → Localizations and add " + strings.Join(missing, ", ")
 			if p.Kind != iosproj.XcodeProj {
-				fix = "regenerate the project after tie strings; if they're still missing, add them to the project's regions"
+				fix = "regenerate the project after tie sync; if they're still missing, add them to the project's regions"
 			}
 			out = append(out, Problem{Severity: Warn, File: where,
 				Detail: "the project's localizations lack " + strings.Join(missing, ", ") + ", so Xcode's editor doesn't list them (the app still ships them)",

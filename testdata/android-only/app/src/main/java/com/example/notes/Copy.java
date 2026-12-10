@@ -2,7 +2,7 @@ package com.example.notes;
 
 import android.content.Context;
 
-/** Uses the strings by their R names, so the build proves they still exist after tie strings import. */
+/** Uses the strings by their R names, so the build proves they still exist after tie import strings. */
 public final class Copy {
     private Copy() {}
 

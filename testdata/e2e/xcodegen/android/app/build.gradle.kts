@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// tie: the version comes from version.properties, which tie versions writes.
+// tie: the version comes from version.properties, which tie sync writes.
 val tieVersion = file("version.properties").readLines()
     .filter { "=" in it && !it.startsWith("#") }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }

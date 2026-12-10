@@ -26,36 +26,93 @@ const usage = `tie: one source at the repo root for what an iOS app and an Andro
 
 Usage:
   tie init    [--ios <path>] [--android <path>] [--dry-run]
-  tie init    --add ios|android [--ios <path> | --android <path>]
-  tie versions [--force]
-  tie versions bump [<app>] major|minor|patch [--platform ios|android]
-  tie versions set  [<app>] <version> [--platform ios|android]
-  tie versions import
-  tie versions setup
-  tie strings [--force]
-  tie strings import [--ios <file>] [--android <strings.xml>] [--area <name>] [--accept]
-  tie icons [--force]
-  tie icons import
-  tie doctor
+  tie sync    [versions|strings|icons]... [--force]
+  tie bump    major|minor|patch|<version> [<app>] [--platform ios|android]
+  tie import  versions|strings|icons
   tie check
-  tie version
+  tie doctor
 
-  init     find the apps by their project files and write tie.json (and versions.json)
-  versions write each app's version files from versions.json; bump or set a version;
-           import starts from the projects' current versions; setup says how to use them
-  strings  write each platform's strings from the i18next files in strings/; import reads
-           existing strings files, keeping their names, and with both platforms proposes
-           which strings are the same
-  icons    write every icon size, and badged icons for debug and beta builds, from icons/;
-           import copies each app's current icon there and takes over its icon files
-  doctor   list what stops this repo from using tie, with the fix for each
-  check    fail when a generated file is out of date or was edited by hand (for CI)
-  version  tie's own version
+  init    find the apps by their project files, write tie.json and start the versions from
+          the projects'. Run it again after you add an app for the other platform.
+  sync    write each platform's files from the sources: versions.json, strings/ and icons/
+  bump    raise a version, or set it, and write the version files
+  import  take over what a project already has: its versions, strings or icons
+  check   fail when a generated file is out of date or was edited by hand (for CI)
+  doctor  list what stops this repo from using tie, with the fix for each
 
 Every command takes --json (for scripts and agents), --config <path> (default: the nearest
 tie.json) and --verbose, which prints on stderr why tie did what it did. TIE_DEBUG=1 does the
-same as --verbose.
+same as --verbose. tie <command> --help describes one command. tie --version prints tie's version.
 `
+
+// help describes each command, for tie <command> --help.
+var help = map[string]string{
+	"init": `Usage: tie init [--ios <path>] [--android <path>] [--dry-run]
+
+Finds the apps by their project files (Xcode, XcodeGen, Tuist, Gradle) and writes tie.json. It
+starts versions.json from the versions the projects have today. When the repo already has
+strings/ or icons/, tie.json uses them; when the projects have their own strings or icons, init
+says which tie import command takes them over.
+
+With a tie.json that has apps for one platform only, init finds the other platform's apps and
+adds them.
+
+  --ios <path>       the iOS project to use, when there is more than one
+  --android <path>   the Android project to use, when there is more than one
+  --dry-run          print tie.json instead of writing it
+`,
+	"sync": `Usage: tie sync [versions|strings|icons]... [--force]
+
+Writes each platform's files from the sources: the version files from versions.json, the
+strings files from strings/ and every icon size from icons/. With no area, it writes every area
+that tie.json has a block for. When a block leaves tie.json, sync removes the files it wrote.
+
+  --force   replace files that tie didn't write
+`,
+	"bump": `Usage: tie bump major|minor|patch|<version> [<app>] [--platform ios|android]
+
+Raises the version (bump minor: 2.3.1 to 2.4.0) or sets it (bump 2.4.0) in versions.json, then
+writes the version files. With one app, <app> can be left out. Without --platform, both
+platforms change.
+
+  --platform ios|android   change one platform's version only
+  --force                  replace version files that tie didn't write
+`,
+	"import": `Usage: tie import versions|strings|icons
+
+Takes over what a project already has, and adds the block to tie.json:
+
+  versions   writes versions.json from the projects' current versions
+  strings    reads the projects' strings files into strings/, keeping their names. With both
+             platforms, it proposes which strings are the same.
+  icons      copies each app's current icon into icons/, then writes every size from it in
+             place of the project's icon files
+
+For strings:
+  --ios <file>         the .xcstrings or .strings file to read (default: found in the project)
+  --android <file>     the strings.xml to read (default: found in the project)
+  --area <name>        the area the strings go under: strings/<locale>/<area>.json (default app)
+  --accept             merge the strings the report proposes as the same
+`,
+	"check": `Usage: tie check
+
+Fails when a generated file is out of date, was edited by hand, or a project setting overrides
+it. Run it in CI. Each problem names the file and the fix.
+`,
+	"doctor": `Usage: tie doctor
+
+Lists what stops this repo from using tie, with the fix for each, and the lines a build needs
+to use tie's versions.
+`,
+}
+
+// replaced says what took the place of a command that tie no longer has.
+var replaced = map[string]string{
+	"versions": "tie sync versions writes the version files, tie bump changes a version, tie import versions starts them, and tie doctor shows the setup",
+	"strings":  "tie sync strings writes the strings, and tie import strings takes over a project's strings",
+	"icons":    "tie sync icons writes the icons, and tie import icons takes over a project's icons",
+	"version":  "tie --version",
+}
 
 // usageError exits with code 2 instead of 1.
 type usageError struct{ error }
@@ -80,7 +137,21 @@ func main() {
 	}
 }
 
+// run runs one command. A command's --help is not an error.
 func run(args []string) error {
+	if err := dispatch(args); !errors.Is(err, errHelp) {
+		return err
+	}
+	return nil
+}
+
+func dispatch(args []string) error {
+	if len(args) == 2 && args[0] == "help" {
+		if h, ok := help[args[1]]; ok {
+			fmt.Fprint(stdout, h)
+			return nil
+		}
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprint(stdout, usage)
 		return nil
@@ -88,18 +159,21 @@ func run(args []string) error {
 	switch args[0] {
 	case "init":
 		return initCmd(args[1:])
+	case "sync":
+		return syncCmd(args[1:])
+	case "bump":
+		return bumpCmd(args[1:])
+	case "import":
+		return importCmd(args[1:])
 	case "doctor":
 		return doctorCmd(args[1:])
 	case "check":
 		return checkCmd(args[1:])
-	case "version", "--version":
+	case "--version", "-v":
 		return versionCmd(args[1:])
-	case "versions":
-		return versionsCmd(args[1:])
-	case "strings":
-		return stringsCmd(args[1:])
-	case "icons":
-		return iconsCmd(args[1:])
+	}
+	if r, ok := replaced[args[0]]; ok {
+		return usageError{fmt.Errorf("tie %s was replaced: %s", args[0], r)}
 	}
 	return usageError{fmt.Errorf("unknown command %q", args[0])}
 }
@@ -123,8 +197,8 @@ func newFlags(name string, c *common) *flag.FlagSet {
 func parse(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(stdout, usage)
-			return errSilent
+			printHelp(fs)
+			return errHelp
 		}
 		return usageError{fmt.Errorf("%s: %w", fs.Name(), err)}
 	}
@@ -133,6 +207,18 @@ func parse(fs *flag.FlagSet, args []string) error {
 	}
 	setupLog(flagOn(fs, "verbose"), flagOn(fs, "json"))
 	return nil
+}
+
+// errHelp ends a command after --help printed its description, with no error.
+var errHelp = errors.New("help")
+
+// printHelp prints the command's own description, or the overview for one without.
+func printHelp(fs *flag.FlagSet) {
+	if h, ok := help[strings.TrimPrefix(fs.Name(), "tie ")]; ok {
+		fmt.Fprint(stdout, h)
+		return
+	}
+	fmt.Fprint(stdout, usage)
 }
 
 func flagOn(fs *flag.FlagSet, name string) bool {
@@ -149,7 +235,7 @@ func printJSON(v any) error {
 
 func versionCmd(args []string) error {
 	var c common
-	fs := newFlags("version", &c)
+	fs := newFlags("--version", &c)
 	if err := parse(fs, args); err != nil {
 		return err
 	}

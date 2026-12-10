@@ -17,7 +17,7 @@ import (
 // CI can pass -Ptie.versionCode=<n> to set its own build number.
 func GradleSnippet(kotlin bool) string {
 	if kotlin {
-		return `// tie: the version comes from version.properties, which tie versions writes.
+		return `// tie: the version comes from version.properties, which tie sync writes.
 val tieVersion = file("version.properties").readLines()
     .filter { "=" in it && !it.startsWith("#") }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }
@@ -31,7 +31,7 @@ android {
 }
 `
 	}
-	return `// tie: the version comes from version.properties, which tie versions writes.
+	return `// tie: the version comes from version.properties, which tie sync writes.
 def tieVersion = new Properties()
 file('version.properties').withInputStream { tieVersion.load(it) }
 
@@ -152,7 +152,7 @@ func buildNote(build string, v *Version, where, setting string) []string {
 	if err != nil || n <= v.Build() {
 		return nil
 	}
-	return []string{fmt.Sprintf("%s has %s %d, above tie's %d for %s: the stores need build numbers to go up, so set a higher one in CI (tie versions setup)", where, setting, n, v.Build(), v)}
+	return []string{fmt.Sprintf("%s has %s %d, above tie's %d for %s: the stores need build numbers to go up, so set a higher one in CI (tie doctor shows how)", where, setting, n, v.Build(), v)}
 }
 
 func currentIOS(cfg *config.Config, app *config.IOSApp) (version, build, where string) {

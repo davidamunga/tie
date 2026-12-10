@@ -30,9 +30,7 @@ run_tie() {
   (
     cd "$1"
     [ "${2:-}" = init ] && "$tie" init >/dev/null
-    "$tie" versions >/dev/null
-    "$tie" strings >/dev/null
-    "$tie" icons >/dev/null
+    "$tie" sync >/dev/null
     "$tie" check
   )
 }
