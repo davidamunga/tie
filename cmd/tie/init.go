@@ -304,9 +304,9 @@ func finishInit(c common, cfg *config.Config, path string, notes []string, dryRu
 	}
 
 	if dryRun {
-		fmt.Fprintf(stdout, "Would write %s:\n\n%s\n", path, data)
+		fmt.Fprintf(stdout, "Would write %s:\n\n%s\n", rel(cfg, path), data)
 	} else {
-		fmt.Fprintf(stdout, "Wrote %s\n\n", path)
+		fmt.Fprintf(stdout, "Wrote %s\n\n", rel(cfg, path))
 	}
 	for _, name := range changed {
 		app := cfg.Apps[name]

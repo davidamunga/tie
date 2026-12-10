@@ -7,6 +7,7 @@ import (
 	_ "image/jpeg"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -172,7 +173,7 @@ func WriteSource(cfg *config.Config, f Found) ([]string, error) {
 			return err
 		}
 		abs := cfg.Abs(rel)
-		if err := os.MkdirAll(path.Dir(abs), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 			return err
 		}
 		if err := os.WriteFile(abs, Encode(img), 0o644); err != nil {

@@ -31,6 +31,25 @@ release:
   extra_files:
     - glob: tie.schema.json
 
+# Linux packages: sudo dpkg -i tie_*.deb, rpm -i, apk add --allow-untrusted
+nfpms:
+  - package_name: tie
+    file_name_template: "{{ .ConventionalFileName }}"
+    formats: [deb, rpm, apk]
+    vendor: David Amunga
+    maintainer: David Amunga <davidamunga@users.noreply.github.com>
+    homepage: https://github.com/davidamunga/tie
+    description: One source at the repo root for what a native iOS app and a native Android app share.
+    license: MIT
+    contents:
+      - src: tie.schema.json
+        dst: /usr/share/tie/tie.schema.json
+      - src: LICENSE
+        dst: /usr/share/doc/tie/LICENSE
+      - src: THIRD_PARTY_NOTICES
+        dst: /usr/share/doc/tie/THIRD_PARTY_NOTICES
+
+# The release workflow attests every file listed here (build provenance).
 checksum:
   name_template: checksums.txt
 
