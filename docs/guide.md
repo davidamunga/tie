@@ -516,3 +516,6 @@ All commands accept these options:
 
 - `--json` gives the output as JSON, for scripts and coding agents.
 - `--config <path>` sets the `tie.json` file to use. The default is the nearest `tie.json`.
+- `--verbose` writes the reason for each decision to stderr. For example, it shows the `tie.json`
+  that tie uses, the projects that `tie init` finds, and the state of each file. The output on
+  stdout does not change. `TIE_DEBUG=1` has the same effect.

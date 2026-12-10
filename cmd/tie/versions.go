@@ -54,6 +54,7 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		args = fs.Args()
 		if len(args) == 0 {
+			setupLog(flagOn(fs, "verbose"), flagOn(fs, "json"))
 			return pos, nil
 		}
 		pos = append(pos, args[0])

@@ -1,3 +1,8 @@
 bin/
 dist/
 .DS_Store
+
+# Output of scripts/build-fixtures.sh
+testdata/**/.gradle/
+testdata/**/build/
+testdata/**/DerivedData/

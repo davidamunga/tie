@@ -2,6 +2,7 @@ package versions
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -155,8 +156,9 @@ func buildNote(build string, v *Version, where, setting string) []string {
 }
 
 func currentIOS(cfg *config.Config, app *config.IOSApp) (version, build, where string) {
-	ia, _ := openIOS(cfg, app)
+	ia, why := openIOS(cfg, app)
 	if ia == nil {
+		logger().Debug("couldn't read the current version", "path", app.Path, "reason", why)
 		return "", "", ""
 	}
 	t := ia.targets[0]
@@ -175,7 +177,14 @@ func currentIOS(cfg *config.Config, app *config.IOSApp) (version, build, where s
 		}
 	}
 	if strings.Contains(version, "$") {
+		logger().Debug("couldn't read the current version", "path", where, "target", t.Name,
+			"reason", "the version is a build setting, not a literal", "found", version)
 		version = ""
+	} else if version == "" {
+		logger().Debug("couldn't read the current version", "path", where, "target", t.Name,
+			"reason", "no MARKETING_VERSION, and no CFBundleShortVersionString in the Info.plist")
+	} else {
+		logger().Debug("read the current version", "path", where, "target", t.Name, "version", version, "build", build)
 	}
 	return version, build, where
 }
@@ -185,10 +194,12 @@ var quoted = regexp.MustCompile(`^["']([^"']*)["']$`)
 func currentAndroid(cfg *config.Config, app *config.AndroidApp) (version, build, where string) {
 	file := BuildFile(cfg, app)
 	if file == "" {
+		logger().Debug("couldn't read the current version", "path", app.Path, "reason", "no build.gradle or build.gradle.kts in the module")
 		return "", "", ""
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
+		logger().Debug("couldn't read the current version", "path", rel(cfg, file), "reason", err.Error())
 		return "", "", ""
 	}
 	src := gradle.StripComments(string(data))
@@ -205,5 +216,17 @@ func currentAndroid(cfg *config.Config, app *config.AndroidApp) (version, build,
 			break
 		}
 	}
+	switch names := gradle.Assignments(src, "versionName"); {
+	case version != "":
+		logger().Debug("read the current version", "path", where, "version", version, "build", build)
+	case len(names) > 0:
+		logger().Debug("couldn't read the current version", "path", where,
+			"reason", "versionName isn't a quoted literal", "found", names[0].Expr)
+	default:
+		logger().Debug("couldn't read the current version", "path", where,
+			"reason", "no versionName in the module's build file (set in a convention plugin or a version catalog?)")
+	}
 	return version, build, where
 }
+
+func logger() *slog.Logger { return slog.Default().With("scope", "versions") }

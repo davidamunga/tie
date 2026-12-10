@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -120,8 +121,14 @@ func Load(path string) (*Config, error) {
 			return nil, err
 		}
 		if path = Find(wd); path == "" {
+			logger().Debug("no tie.json in this folder or above", "from", wd)
 			return nil, ErrNotFound
 		}
+		if r, err := filepath.Rel(wd, path); err == nil {
+			logger().Debug("found", "path", filepath.ToSlash(r))
+		}
+	} else {
+		logger().Debug("from --config", "path", path)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -136,6 +143,7 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	c.Path, c.Root = abs, filepath.Dir(abs)
+	logger().Debug("read tie.json", "apps", strings.Join(c.AppNames(), ","), "strings", c.Strings != nil, "versions", c.Versions != nil, "icons", c.Icons != nil)
 	return c, nil
 }
 
@@ -332,3 +340,7 @@ func SortedKeys[V any](m map[string]V) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// logger labels config's --verbose lines. It reads slog's default each time, since the command
+// sets it after its flags are parsed.
+func logger() *slog.Logger { return slog.Default().With("scope", "config") }

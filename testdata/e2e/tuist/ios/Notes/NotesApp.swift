@@ -1,7 +1,13 @@
 import SwiftUI
+import os
 
 @main
 struct NotesApp: App {
+    // One line of the app's own at startup, so saw stream --app notes shows something.
+    init() {
+        Logger(subsystem: "com.example.notes", category: "app").notice("Notes started")
+    }
+
     var body: some Scene {
         WindowGroup { ContentView() }
     }
