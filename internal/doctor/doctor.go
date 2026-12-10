@@ -4,7 +4,6 @@
 package doctor
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -80,7 +79,7 @@ func Checks(cfg *config.Config, cfgErr error) []Check {
 			switch {
 			case a.Assets == "":
 				add(Check{Status: Warn, Name: at, Detail: "no asset catalog set",
-					Fix: fmt.Sprintf("set apps.%s.ios.assets to the app's Assets.xcassets before using tie icons", name)})
+					Fix: fmt.Sprintf("set apps.%s.ios.assets to the app's Assets.xcassets before tie sync writes icons", name)})
 			case !exists(a.Assets, true):
 				add(Check{Status: Fail, Name: at, Detail: fmt.Sprintf("asset catalog %s doesn't exist", a.Assets),
 					Fix: fmt.Sprintf("set apps.%s.ios.assets to the app's Assets.xcassets", name)})
@@ -231,16 +230,6 @@ func Print(w io.Writer, checks []Check) {
 			fmt.Fprintf(w, "  %-*s  → %s\n", width, "", c.Fix)
 		}
 	}
-}
-
-// PrintJSON writes checks for scripts and agents.
-func PrintJSON(w io.Writer, checks []Check) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(struct {
-		OK     bool    `json:"ok"`
-		Checks []Check `json:"checks"`
-	}{!Failed(checks), checks})
 }
 
 func plural(n int, word string) string {

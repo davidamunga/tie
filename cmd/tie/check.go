@@ -8,6 +8,7 @@ import (
 	"github.com/davidamunga/tie/internal/doctor"
 	"github.com/davidamunga/tie/internal/gen"
 	"github.com/davidamunga/tie/internal/manifest"
+	"github.com/davidamunga/tie/internal/versions"
 )
 
 // A generator is one tie command that writes files: versions, strings or icons.
@@ -30,12 +31,27 @@ func doctorCmd(args []string) error {
 	}
 	cfg, err := config.Load(c.config)
 	checks := doctor.Checks(cfg, err)
+	var steps []versions.Step
+	if err == nil {
+		steps = setupSteps(cfg)
+	}
 	if c.json {
-		if err := doctor.PrintJSON(stdout, checks); err != nil {
+		if steps == nil {
+			steps = []versions.Step{}
+		}
+		if err := printJSON(struct {
+			OK     bool            `json:"ok"`
+			Checks []doctor.Check  `json:"checks"`
+			Steps  []versions.Step `json:"steps"`
+		}{!doctor.Failed(checks), checks, steps}); err != nil {
 			return err
 		}
 	} else {
 		doctor.Print(stdout, checks)
+		if len(steps) > 0 {
+			fmt.Fprintln(stdout, "\nTo use tie's versions, a build needs these lines:")
+			printSteps(steps)
+		}
 	}
 	if doctor.Failed(checks) {
 		return errSilent
@@ -161,4 +177,10 @@ func removeOld(c common, cfg *config.Config, owner string) (bool, error) {
 	fmt.Fprintf(stdout, "tie.json has no %s block, so tie removed the files it wrote for it:\n", owner)
 	printChanges(changes)
 	return true, nil
+}
+
+// ownsFiles says whether the manifest lists files the area wrote.
+func ownsFiles(cfg *config.Config, area string) bool {
+	m, err := manifest.Load(cfg.Root)
+	return err == nil && len(m.Owned(area)) > 0
 }

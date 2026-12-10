@@ -42,15 +42,15 @@ func mustTie(t *testing.T, dir string, args ...string) string {
 func TestVersionsFlow(t *testing.T) {
 	dir := fixture(t, "both")
 	mustTie(t, dir, "init")
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 	mustTie(t, dir, "check")
 
 	// set, then bump one platform; flags can go anywhere.
-	out := mustTie(t, dir, "versions", "set", "client", "2.4.0")
+	out := mustTie(t, dir, "bump", "client", "2.4.0")
 	if !strings.Contains(out, "iOS 2.4.0 (build 2004000), Android 2.4.0 (build 2004000)") {
 		t.Errorf("set output:\n%s", out)
 	}
-	mustTie(t, dir, "versions", "bump", "--platform", "ios", "minor") // one app: the name can be left out
+	mustTie(t, dir, "bump", "--platform", "ios", "minor") // one app: the name can be left out
 	if got := readFile(t, dir, "versions.json"); got != "{\n  \"client\": { \"ios\": \"2.5.0\", \"android\": \"2.4.0\" }\n}\n" {
 		t.Errorf("versions.json:\n%s", got)
 	}
@@ -62,13 +62,13 @@ func TestVersionsFlow(t *testing.T) {
 	}
 	mustTie(t, dir, "check")
 
-	// Editing the source without running tie versions makes the files stale.
+	// Editing the source without running tie sync makes the files stale.
 	writeFile(t, dir, "versions.json", `{"client": {"ios": "3.0.0", "android": "2.4.0"}}`)
 	out, err := tie(t, dir, "check")
-	if !errors.Is(err, errSilent) || !strings.Contains(out, "ios/Client/Version.xcconfig  stale") || !strings.Contains(out, "run tie versions") {
+	if !errors.Is(err, errSilent) || !strings.Contains(out, "ios/Client/Version.xcconfig  stale") || !strings.Contains(out, "run tie sync versions") {
 		t.Errorf("stale: %v\n%s", err, out)
 	}
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 
 	// Editing a generated file by hand is caught, and reported as JSON too.
 	writeFile(t, dir, "android/app/version.properties", "versionName=9.9.9\nversionCode=1\n")
@@ -82,12 +82,12 @@ func TestVersionsFlow(t *testing.T) {
 	}
 	found := false
 	for _, f := range res.Files {
-		found = found || f.Path == "android/app/version.properties" && f.Status == "edited" && f.Fix == "run tie versions"
+		found = found || f.Path == "android/app/version.properties" && f.Status == "edited" && f.Fix == "run tie sync versions"
 	}
 	if res.OK || !found {
 		t.Errorf("edited: %+v", res)
 	}
-	out = mustTie(t, dir, "versions")
+	out = mustTie(t, dir, "sync", "versions")
 	if !strings.Contains(out, "overwritten") {
 		t.Errorf("rewrite of an edited file:\n%s", out)
 	}
@@ -102,13 +102,13 @@ func TestVersionsErrors(t *testing.T) {
 		want  string
 		usage bool
 	}{
-		{[]string{"versions", "set", "client", "2.4"}, "MAJOR.MINOR.PATCH", false},
-		{[]string{"versions", "bump", "client", "huge"}, "major, minor or patch", false},
-		{[]string{"versions", "bump", "admin", "minor"}, `unknown app "admin"`, false},
-		{[]string{"versions", "bump"}, "usage: tie versions bump", true},
-		{[]string{"versions", "set", "client", "1.0.0", "--platform", "web"}, "ios or android", true},
-		{[]string{"versions", "frobnicate"}, "unknown command", true},
-		{[]string{"versions", "import"}, "already has a versions block", false},
+		{[]string{"bump", "2.4", "client"}, "MAJOR.MINOR.PATCH", true},
+		{[]string{"bump", "huge", "client"}, "or major, minor, patch", true},
+		{[]string{"bump", "minor", "admin"}, `unknown app "admin"`, false},
+		{[]string{"bump"}, "usage: tie bump", true},
+		{[]string{"bump", "1.0.0", "client", "--platform", "web"}, "ios or android", true},
+		{[]string{"versions"}, "tie versions was replaced: tie sync versions", true},
+		{[]string{"import", "versions"}, "already has a versions block", false},
 	}
 	for _, tc := range cases {
 		_, err := tie(t, dir, tc.args...)
@@ -124,17 +124,17 @@ func TestVersionsErrors(t *testing.T) {
 func TestVersionsImportIntoExistingConfig(t *testing.T) {
 	dir := fixture(t, "android-only")
 	writeFile(t, dir, "tie.json", `{"version": 1, "apps": {"notes": {"android": {"id": "com.example.notes", "path": "app"}}}}`)
-	if _, err := tie(t, dir, "versions"); err == nil || !strings.Contains(err.Error(), "tie versions import") {
+	if _, err := tie(t, dir, "sync", "versions"); err == nil || !strings.Contains(err.Error(), "tie import versions") {
 		t.Fatalf("versions without a block: %v", err)
 	}
-	out := mustTie(t, dir, "versions", "import")
+	out := mustTie(t, dir, "import", "versions")
 	if !strings.Contains(out, "notes: Android 1.2.0") {
 		t.Errorf("import:\n%s", out)
 	}
 	if !strings.Contains(readFile(t, dir, "tie.json"), `"source": "versions.json"`) {
 		t.Error("tie.json has no versions block")
 	}
-	if _, err := tie(t, dir, "versions", "import"); err == nil {
+	if _, err := tie(t, dir, "import", "versions"); err == nil {
 		t.Error("importing twice should fail")
 	}
 }
@@ -150,11 +150,11 @@ func TestVersionsChangesets(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "versions.json")); !os.IsNotExist(err) {
 		t.Error("init wrote versions.json for a Changesets repo")
 	}
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 	if got := readFile(t, dir, "android/app/version.properties"); !strings.Contains(got, "versionName=0.4.1") || !strings.Contains(got, "versions/client-android/package.json") {
 		t.Errorf("version.properties:\n%s", got)
 	}
-	if _, err := tie(t, dir, "versions", "bump", "patch"); err == nil || !strings.Contains(err.Error(), "changeset") {
+	if _, err := tie(t, dir, "bump", "patch"); err == nil || !strings.Contains(err.Error(), "changeset") {
 		t.Errorf("bump with Changesets: %v", err)
 	}
 }
@@ -162,9 +162,9 @@ func TestVersionsChangesets(t *testing.T) {
 func TestVersionsSetupAndDoctor(t *testing.T) {
 	dir := fixture(t, "android-only")
 	mustTie(t, dir, "init")
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 
-	out := mustTie(t, dir, "versions", "setup")
+	out, _ := tie(t, dir, "doctor")
 	for _, want := range []string{
 		"notes, Android",
 		"app/build.gradle.kts:13: sets versionCode = 7",
@@ -184,7 +184,8 @@ func TestVersionsSetupAndDoctor(t *testing.T) {
 	build := readFile(t, dir, "app/build.gradle.kts")
 	build = strings.Replace(build, "        versionCode = 7\n        versionName = \"1.2.0\"\n", "", 1)
 	var steps struct{ Steps []struct{ Code string } }
-	json.Unmarshal([]byte(mustTie(t, dir, "versions", "setup", "--json")), &steps)
+	out, _ = tie(t, dir, "doctor", "--json") // fails until the steps are done
+	json.Unmarshal([]byte(out), &steps)
 	snippet := ""
 	for _, s := range steps.Steps {
 		if strings.HasPrefix(s.Code, "// tie") {
@@ -194,7 +195,7 @@ func TestVersionsSetupAndDoctor(t *testing.T) {
 	writeFile(t, dir, "app/build.gradle.kts", strings.Replace(build, "}\n\nandroid {", "}\n\n"+snippet+"\nandroid {", 1))
 
 	out = mustTie(t, dir, "doctor")
-	if !strings.Contains(out, "version 1.2.0 (build 1002000) from tie") {
+	if !strings.Contains(out, "version 1.2.0 (build 1002000) from tie") || strings.Contains(out, "a build needs these lines") {
 		t.Errorf("doctor after setup:\n%s", out)
 	}
 	mustTie(t, dir, "check")
@@ -204,13 +205,13 @@ func TestInitAddPlatformWithVersions(t *testing.T) {
 	dir := fixture(t, "both")
 	writeFile(t, dir, "tie.json", `{"version": 1, "apps": {"client": {"ios": {"id": "com.example.client", "path": "ios/Client"}}}, "versions": {"source": "versions.json"}}`)
 	writeFile(t, dir, "versions.json", `{"client": {"ios": "1.0.0"}}`)
-	out := mustTie(t, dir, "init", "--add", "android")
+	out := mustTie(t, dir, "init")
 	if !strings.Contains(out, "add the new platform's version to versions.json") {
 		t.Errorf("init --add:\n%s", out)
 	}
-	if _, err := tie(t, dir, "versions"); err == nil || !strings.Contains(err.Error(), "client has no Android version") {
+	if _, err := tie(t, dir, "sync", "versions"); err == nil || !strings.Contains(err.Error(), "client has no Android version") {
 		t.Errorf("versions before adding Android's: %v", err)
 	}
 	writeFile(t, dir, "versions.json", `{"client": {"ios": "1.0.0", "android": "1.0.0"}}`)
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 }

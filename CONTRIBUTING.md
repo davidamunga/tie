@@ -55,7 +55,7 @@ or by hand, as `.changeset/<any-name>.md`:
 tie: minor
 ---
 
-`tie strings` writes Android plurals.
+`tie sync` writes Android plurals.
 ```
 
 Use `patch` for fixes, `minor` for new features, and `major` for changes that break existing

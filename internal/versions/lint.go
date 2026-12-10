@@ -240,7 +240,7 @@ func lintPlist(cfg *config.Config, name, path string) []Problem {
 }
 
 // resolveConfigFile finds an .xcconfig the project names. XcodeGen and Tuist paths are relative
-// to the project (and may not exist yet, before tie versions writes them); an .xcodeproj names it
+// to the project (and may not exist yet, before tie sync writes them); an .xcodeproj names it
 // relative to its group, so look for it by name.
 func resolveConfigFile(proj *iosproj.Project, name string) string {
 	direct := filepath.Join(proj.Dir, filepath.FromSlash(name))
@@ -374,13 +374,13 @@ func lintAndroid(cfg *config.Config, name string, app *config.AndroidApp) []Prob
 			}
 			add(Problem{Severity: Fail, InCheck: true, File: fileRel, Line: a.Line,
 				Detail: fmt.Sprintf("sets %s = %s, not tie's version", prop, a.Expr),
-				Fix:    "delete it, and add the lines from tie versions setup"})
+				Fix:    "delete it, and add the lines tie doctor shows"})
 		}
 	}
 	if !strings.Contains(src, Properties) {
 		add(Problem{Severity: Fail, File: fileRel,
 			Detail: "doesn't read " + Properties,
-			Fix:    "add the lines from tie versions setup"})
+			Fix:    "add the lines tie doctor shows"})
 	}
 
 	// Convention plugins can set versions for every module.

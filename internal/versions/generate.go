@@ -22,9 +22,9 @@ func Generate(cfg *config.Config, set Set) []gen.Output {
 	var outs []gen.Output
 	for _, name := range cfg.AppNames() {
 		app, v := cfg.Apps[name], set[name]
-		how := fmt.Sprintf("tie versions set %s <version>  or  tie versions bump %s patch|minor|major", name, name)
+		how := fmt.Sprintf("tie bump <version> %s  or  tie bump patch|minor|major %s", name, name)
 		if cfg.Versions.Source == Changesets {
-			how = "a changeset, then changeset version and tie versions"
+			how = "a changeset, then changeset version and tie sync versions"
 		}
 		if app.IOS != nil && v.IOS != nil {
 			outs = append(outs, gen.Output{Path: XCConfigPath(app.IOS), Data: []byte(fmt.Sprintf(

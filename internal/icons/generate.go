@@ -106,7 +106,7 @@ func Read(cfg *config.Config) (map[string]*Source, []Problem) {
 		img, err := Load(cfg.Abs(rel))
 		if errors.Is(err, os.ErrNotExist) {
 			add(Problem{App: app, Severity: Fail, File: rel, Detail: "missing",
-				Fix: "add the app's icon, a square PNG of 1024×1024 or more, or run tie icons import"})
+				Fix: "add the app's icon, a square PNG of 1024×1024 or more, or run tie import icons"})
 			continue
 		}
 		if err != nil {
@@ -353,7 +353,7 @@ func encodeXcode(v any) []byte {
 // --- Android -----------------------------------------------------------------------------------
 
 // Header marks the XML tie writes, so tie never reads its own files as the project's.
-const Header = "<!-- Written by tie icons from the icons folder. Don't edit: change the source and run tie icons. -->"
+const Header = "<!-- Written by tie from the icons folder. Don't edit: change the source and run tie sync. -->"
 
 // androidApp is what tie needs to know about an Android app's icons.
 type androidApp struct {
@@ -687,7 +687,7 @@ func clashes(cfg *config.Config, app string, outs []gen.Output) []Problem {
 			seen[p] = true
 			problems = append(problems, Problem{App: app, Platform: "android", Severity: Fail, Clash: true, File: p,
 				Detail: fmt.Sprintf("is the same resource as tie's %s, so the build fails with duplicate resources", file),
-				Fix:    "delete it (tie writes the icon now), or run tie icons import, which does"})
+				Fix:    "delete it (tie writes the icon now), or run tie import icons, which does"})
 		}
 	}
 	return problems

@@ -47,8 +47,8 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	for {
 		if err := fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprint(stdout, usage)
-				return nil, errSilent
+				printHelp(fs)
+				return nil, errHelp
 			}
 			return nil, usageError{fmt.Errorf("%s: %w", fs.Name(), err)}
 		}
@@ -62,11 +62,14 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-func versionsCmd(args []string) error {
+// bumpCmd runs tie bump: it raises a version (major, minor or patch) or sets it, then writes the
+// version files. The app can come before or after the change, and with one app it can be left
+// out.
+func bumpCmd(args []string) error {
 	var c common
 	var platform string
 	var force bool
-	fs := newFlags("versions", &c)
+	fs := newFlags("bump", &c)
 	fs.StringVar(&platform, "platform", "", "ios or android: only that platform's version")
 	fs.BoolVar(&force, "force", false, "replace version files tie didn't write")
 	pos, err := parseArgs(fs, args)
@@ -74,76 +77,23 @@ func versionsCmd(args []string) error {
 		return err
 	}
 	if platform != "" && platform != "ios" && platform != "android" {
-		return usageError{fmt.Errorf("versions: --platform is ios or android, not %q", platform)}
+		return usageError{fmt.Errorf("bump: --platform is ios or android, not %q", platform)}
 	}
-	sub := ""
-	if len(pos) > 0 {
-		sub, pos = pos[0], pos[1:]
-	}
-	switch sub {
-	case "":
-		if len(pos) > 0 {
-			return usageError{fmt.Errorf("versions: unexpected argument %q", pos[0])}
-		}
-		cfg, err := config.Load(c.config)
-		if err != nil {
-			return err
-		}
-		if cfg.Versions == nil {
-			if done, err := removeOld(c, cfg, "versions"); done {
-				return err
-			}
-		}
-		set, err := versions.Load(cfg)
-		if err != nil {
-			return err
-		}
-		return writeVersions(c, cfg, set, force, "")
-	case "bump", "set":
-		return versionsChange(c, sub, pos, platform, force)
-	case "import":
-		if len(pos) > 0 {
-			return usageError{fmt.Errorf("versions import: unexpected argument %q", pos[0])}
-		}
-		cfg, err := config.Load(c.config)
-		if err != nil {
-			return err
-		}
-		res, err := importVersions(cfg, true)
-		if err != nil {
-			return err
-		}
-		if c.json {
-			return printJSON(res)
-		}
-		printImport(res)
-		fmt.Fprintln(stdout, "\nNext: tie versions, then tie versions setup")
-		return nil
-	case "setup":
-		if len(pos) > 0 {
-			return usageError{fmt.Errorf("versions setup: unexpected argument %q", pos[0])}
-		}
-		return versionsSetup(c)
-	}
-	return usageError{fmt.Errorf("versions: unknown command %q (bump, set, import or setup)", sub)}
-}
-
-// versionsChange runs `tie versions bump <app> <part>` and `tie versions set <app> <version>`.
-// With one app, <app> can be left out.
-func versionsChange(c common, sub string, pos []string, platform string, force bool) error {
 	cfg, err := config.Load(c.config)
 	if err != nil {
 		return err
 	}
-	what := map[string]string{"bump": "major|minor|patch", "set": "<version>"}[sub]
-	var name, arg string
+	var name, change string
 	switch {
 	case len(pos) == 2:
-		name, arg = pos[0], pos[1]
+		name, change = pos[0], pos[1]
+		if _, ok := cfg.Apps[name]; !ok {
+			name, change = change, name
+		}
 	case len(pos) == 1 && len(cfg.Apps) == 1:
-		name, arg = cfg.AppNames()[0], pos[0]
+		name, change = cfg.AppNames()[0], pos[0]
 	default:
-		return usageError{fmt.Errorf("versions %s: usage: tie versions %s <app> %s [--platform ios|android] (apps: %s)", sub, sub, what, strings.Join(cfg.AppNames(), ", "))}
+		return usageError{fmt.Errorf("bump: usage: tie bump major|minor|patch|<version> <app> [--platform ios|android] (apps: %s)", strings.Join(cfg.AppNames(), ", "))}
 	}
 	app, ok := cfg.Apps[name]
 	if !ok {
@@ -152,38 +102,42 @@ func versionsChange(c common, sub string, pos []string, platform string, force b
 	if platform == "ios" && app.IOS == nil || platform == "android" && app.Android == nil {
 		return fmt.Errorf("%s has no %s app", name, platformName(platform))
 	}
+	if cfg.Versions == nil {
+		return errors.New(`tie.json has no "versions" block: tie import versions starts it from the projects' versions`)
+	}
+	if cfg.Versions.Source == versions.Changesets {
+		return errors.New("versions come from Changesets here (versions/<app>-<platform>/package.json): add a changeset and run changeset version, then tie sync versions")
+	}
 	set, err := versions.Load(cfg)
 	if err != nil {
 		return err
 	}
-	if cfg.Versions.Source == versions.Changesets {
-		return errors.New("versions come from Changesets here (versions/<app>-<platform>/package.json): add a changeset and run changeset version, then tie versions")
-	}
 
 	a := set[name]
-	change := func(v *versions.Version) (*versions.Version, error) {
+	apply := func(v *versions.Version) (*versions.Version, error) {
 		if v == nil {
 			return nil, nil
 		}
 		var nv versions.Version
 		var err error
-		if sub == "bump" {
-			nv, err = v.Bump(arg)
-		} else {
-			nv, err = versions.Parse(arg)
+		switch change {
+		case "major", "minor", "patch":
+			nv, err = v.Bump(change)
+		default:
+			nv, err = versions.Parse(change)
 		}
 		if err != nil {
-			return nil, err
+			return nil, usageError{fmt.Errorf("bump: %w (or major, minor, patch)", err)}
 		}
 		return &nv, nil
 	}
 	if platform != "android" {
-		if a.IOS, err = change(a.IOS); err != nil {
+		if a.IOS, err = apply(a.IOS); err != nil {
 			return err
 		}
 	}
 	if platform != "ios" {
-		if a.Android, err = change(a.Android); err != nil {
+		if a.Android, err = apply(a.Android); err != nil {
 			return err
 		}
 	}
@@ -268,7 +222,7 @@ func writeVersions(c common, cfg *config.Config, set versions.Set, force bool, c
 		for _, p := range problems {
 			printProblem(p)
 		}
-		fmt.Fprintln(stdout, "\nAll the steps: tie versions setup")
+		fmt.Fprintln(stdout, "\nAll the steps: tie doctor")
 	}
 	return runErr
 }
@@ -321,7 +275,7 @@ type importResult struct {
 // With writeConfig false, the caller writes tie.json.
 func importVersions(cfg *config.Config, writeConfig bool) (*importResult, error) {
 	if cfg.Versions != nil {
-		return nil, fmt.Errorf("tie.json already has a versions block (source %s): change versions with tie versions set or bump", cfg.Versions.Source)
+		return nil, fmt.Errorf("tie.json already has a versions block (source %s): change them with tie bump", cfg.Versions.Source)
 	}
 	res := &importResult{Versions: map[string]string{}, Notes: []string{}}
 
@@ -353,7 +307,7 @@ func importVersions(cfg *config.Config, writeConfig bool) (*importResult, error)
 			set, err := versions.Load(cfg)
 			if err != nil {
 				cfg.Versions = nil
-				return nil, fmt.Errorf("%s already exists and isn't tie's (%v): move it, then run tie versions import", file, err)
+				return nil, fmt.Errorf("%s already exists and isn't tie's (%v): move it, then run tie import versions", file, err)
 			}
 			res.Source = file
 			res.Notes = append(res.Notes, file+" found: tie uses its versions")
@@ -417,48 +371,50 @@ func printImport(res *importResult) {
 	}
 }
 
-func versionsSetup(c common) error {
-	cfg, err := config.Load(c.config)
-	if err != nil {
-		return err
+// setupSteps are what a build still needs to use tie's versions: the steps not done yet that
+// come with lines to add. The CI build-number steps are only listed with others, since a repo
+// can leave them out.
+func setupSteps(cfg *config.Config) []versions.Step {
+	if cfg == nil || cfg.Versions == nil {
+		return nil
 	}
-	if cfg.Versions == nil {
-		return errors.New(`tie.json has no "versions" block: run tie versions import first`)
+	if _, err := versions.Load(cfg); err != nil {
+		return nil
 	}
-	steps := versions.Setup(cfg)
-	if c.json {
-		return printJSON(struct {
-			Steps []versions.Step `json:"steps"`
-		}{steps})
+	var todo, ci []versions.Step
+	for _, s := range versions.Setup(cfg) {
+		switch {
+		case s.Done || s.Code == "":
+		case strings.HasPrefix(s.Do, "in CI"):
+			ci = append(ci, s)
+		default:
+			todo = append(todo, s)
+		}
 	}
+	if len(todo) == 0 {
+		return nil
+	}
+	return append(todo, ci...)
+}
+
+func printSteps(steps []versions.Step) {
 	last := ""
 	for _, s := range steps {
 		if head := s.App + ", " + platformName(s.Platform); head != last {
-			if last != "" {
-				fmt.Fprintln(stdout)
-			}
-			fmt.Fprintln(stdout, head)
+			fmt.Fprintf(stdout, "\n%s\n", head)
 			last = head
-		}
-		mark := "•"
-		if s.Done {
-			mark = "✓"
 		}
 		where := s.File
 		if s.Line > 0 {
 			where = fmt.Sprintf("%s:%d", s.File, s.Line)
 		}
 		if where != "" && !strings.HasPrefix(s.Do, s.File) {
-			fmt.Fprintf(stdout, "  %s %s: %s\n", mark, where, s.Do)
+			fmt.Fprintf(stdout, "  • %s: %s\n", where, s.Do)
 		} else {
-			fmt.Fprintf(stdout, "  %s %s\n", mark, s.Do)
+			fmt.Fprintf(stdout, "  • %s\n", s.Do)
 		}
-		if s.Code != "" && !s.Done {
-			for _, l := range strings.Split(strings.TrimRight(s.Code, "\n"), "\n") {
-				fmt.Fprintf(stdout, "      %s\n", l)
-			}
+		for _, l := range strings.Split(strings.TrimRight(s.Code, "\n"), "\n") {
+			fmt.Fprintf(stdout, "      %s\n", l)
 		}
 	}
-	fmt.Fprintln(stdout, "\nThen run tie doctor to check.")
-	return nil
 }

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="tie init finds an iOS app and an Android app. tie versions, tie strings and tie icons write the files for the two platforms. tie check shows no problems. tie versions bump changes the two apps to version 2.4.0. After a manual edit to Version.xcconfig, tie check shows the file and the fix." width="800">
+  <img src="docs/assets/demo.gif" alt="tie init finds an iOS app and an Android app. tie sync writes the files for the two platforms. tie check shows no problems. tie bump changes the two apps to version 2.4.0. After a manual edit to Version.xcconfig, tie check shows the file and the fix." width="800">
 </p>
 
 ## What tie does
@@ -79,15 +79,13 @@ Do these steps at the root of your repository.
    Versions come from versions.json:
      notes: iOS 2.3.0, Android 2.3.0
 
-   Next: tie versions, then tie doctor
+   Next: tie sync, then tie doctor
    ```
 
 2. Write the version files, the strings and the icons:
 
    ```sh
-   tie versions
-   tie strings
-   tie icons
+   tie sync
    ```
 
 3. Find the project settings that stop the use of the files from tie:
@@ -121,7 +119,7 @@ Do these steps at the root of your repository.
 To change the version of the two apps, use one command:
 
 ```console
-$ tie versions bump notes minor
+$ tie bump minor
 notes: iOS 2.4.0 (build 2004000), Android 2.4.0 (build 2004000)
   ✓ android/app/version.properties  updated
   ✓ ios/Notes/Version.xcconfig  updated
@@ -132,7 +130,7 @@ If a person edits a generated file, `tie check` shows the file and the command t
 ```console
 $ tie check
 ✗ ios/Notes/Version.xcconfig  edited: changed by hand since tie wrote it; edit the sources instead
-  → run tie versions
+  → run tie sync versions
 
 1 problem to fix.
 ```
@@ -141,17 +139,14 @@ $ tie check
 
 | Command | Function |
 |---|---|
-| `tie init` | Finds the apps from their project files. Writes `tie.json`, and `versions.json` if it does not exist. |
-| `tie init --add ios\|android` | Adds a platform to `tie.json`. |
-| `tie versions` | Writes the version files of each app. |
-| `tie versions bump`, `tie versions set` | Changes a version in `versions.json`, then writes the version files. |
-| `tie versions import`, `tie versions setup` | Reads the versions from the projects. Shows the project changes that are necessary to use the files from tie. |
-| `tie strings` | Writes the strings for each platform. |
-| `tie strings import` | Moves the current strings of the apps into `strings/`. The strings keep their names. |
-| `tie icons` | Writes all the icon sizes and the badged icons. |
-| `tie icons import` | Copies the current icon of each app into `icons/`. |
-| `tie doctor` | Shows the items that stop the use of tie in the repository, with the fix for each item. |
+| `tie init` | Finds the apps from their project files. Writes `tie.json`, and `versions.json` if it does not exist. If `tie.json` has apps for one platform only, it adds the apps of the other platform. |
+| `tie sync [versions\|strings\|icons]` | Writes the files of each platform from the sources: the version files, the strings and all the icon sizes. With no area, it writes all the areas in `tie.json`. |
+| `tie bump major\|minor\|patch\|<version> [<app>]` | Changes a version in `versions.json`, then writes the version files. |
+| `tie import versions\|strings\|icons` | Moves the current versions, strings or icons of the apps into the sources of tie. The strings keep their names. |
 | `tie check` | Stops with an error if a generated file is missing, does not agree with its source, or has manual edits. |
+| `tie doctor` | Shows the items that stop the use of tie in the repository, with the fix for each item. Also shows the lines that a build must have to use the versions from tie. |
+
+`tie <command> --help` describes one command. `tie --version` shows the version of tie.
 
 All commands accept these options:
 

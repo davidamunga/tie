@@ -34,7 +34,7 @@ type Set map[string]App
 // doesn't have here (the file may be shared with the other platform's repo): tie keeps it.
 func Load(cfg *config.Config) (Set, error) {
 	if cfg.Versions == nil {
-		return nil, errors.New(`tie.json has no "versions" block: run tie versions import to start from the projects' current versions`)
+		return nil, errors.New(`tie.json has no "versions" block: run tie import versions to start from the projects' current versions`)
 	}
 	if cfg.Versions.Source == Changesets {
 		return loadChangesets(cfg)
@@ -42,7 +42,7 @@ func Load(cfg *config.Config) (Set, error) {
 	path := cfg.Abs(cfg.Versions.Source)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%s doesn't exist: run tie versions import to create it", cfg.Versions.Source)
+		return nil, fmt.Errorf("%s doesn't exist: run tie import versions to create it", cfg.Versions.Source)
 	}
 	if err != nil {
 		return nil, err

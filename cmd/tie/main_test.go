@@ -99,7 +99,7 @@ func TestInitFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			golden(t, "init/"+name+".versions.json", versionsJSON)
-			if !strings.Contains(out, "Next: tie versions") {
+			if !strings.Contains(out, "Next: tie sync") {
 				t.Errorf("output doesn't say what's next:\n%s", out)
 			}
 			// Printed paths are relative to tie.json, never absolute.
@@ -107,11 +107,11 @@ func TestInitFixtures(t *testing.T) {
 				t.Errorf("output doesn't start with the relative path:\n%s", out)
 			}
 
-			// Until tie versions runs, check finds its files missing.
+			// Until tie sync runs, check finds its files missing.
 			if out, err := tie(t, dir, "check"); err == nil || !strings.Contains(out, "missing") {
-				t.Errorf("check before tie versions: %v\n%s", err, out)
+				t.Errorf("check before tie sync: %v\n%s", err, out)
 			}
-			if out, err := tie(t, dir, "versions"); err != nil {
+			if out, err := tie(t, dir, "sync", "versions"); err != nil {
 				t.Fatalf("versions: %v\n%s", err, out)
 			}
 			out, err = tie(t, dir, "check")
@@ -134,8 +134,9 @@ func TestInitRefusesToOverwrite(t *testing.T) {
 	if _, err := tie(t, dir, "init"); err != nil {
 		t.Fatal(err)
 	}
+	// ios-only has no Android app, so a second init has nothing to add, and says so.
 	_, err := tie(t, dir, "init")
-	if err == nil || !strings.Contains(err.Error(), "--add") {
+	if err == nil || !strings.Contains(err.Error(), "has no Android app, and tie found none") {
 		t.Fatalf("second init: %v", err)
 	}
 }
@@ -188,7 +189,7 @@ func TestInitAddPlatform(t *testing.T) {
 	data, _ := cfg.Marshal()
 	os.WriteFile(filepath.Join(dir, "tie.json"), data, 0o644)
 
-	out, err := tie(t, dir, "init", "--add", "android")
+	out, err := tie(t, dir, "init")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -200,12 +201,8 @@ func TestInitAddPlatform(t *testing.T) {
 		t.Fatalf("after --add android: %+v", cfg.Apps)
 	}
 
-	if _, err := tie(t, dir, "init", "--add", "android"); err == nil || !strings.Contains(err.Error(), "already has Android apps") {
-		t.Fatalf("adding twice: %v", err)
-	}
-	var ue usageError
-	if _, err := tie(t, dir, "init", "--add", "web"); !errors.As(err, &ue) {
-		t.Fatalf("--add web: %v", err)
+	if _, err := tie(t, dir, "init"); err == nil || !strings.Contains(err.Error(), "already has iOS and Android apps") {
+		t.Fatalf("init with both platforms: %v", err)
 	}
 }
 
@@ -285,8 +282,22 @@ func TestUsage(t *testing.T) {
 	if err != nil || !strings.Contains(out, "tie init") {
 		t.Errorf("help: %v\n%s", err, out)
 	}
-	out, err = tie(t, t.TempDir(), "version", "--json")
+	out, err = tie(t, t.TempDir(), "--version", "--json")
 	if err != nil || !strings.Contains(out, `"version"`) {
-		t.Errorf("version --json: %v\n%s", err, out)
+		t.Errorf("--version --json: %v\n%s", err, out)
+	}
+	// Each command has its own help, and the old commands name what replaced them.
+	for cmd, want := range map[string]string{"sync": "Usage: tie sync", "bump": "Usage: tie bump", "import": "Usage: tie import"} {
+		if out, err := tie(t, t.TempDir(), cmd, "--help"); err != nil || !strings.HasPrefix(out, want) {
+			t.Errorf("%s --help: %v\n%s", cmd, err, out)
+		}
+		if out, err := tie(t, t.TempDir(), "help", cmd); err != nil || !strings.HasPrefix(out, want) {
+			t.Errorf("help %s: %v\n%s", cmd, err, out)
+		}
+	}
+	for old, want := range map[string]string{"versions": "tie sync versions", "strings": "tie sync strings", "icons": "tie import icons", "version": "tie --version"} {
+		if _, err := tie(t, t.TempDir(), old); !errors.As(err, &ue) || !strings.Contains(err.Error(), want) {
+			t.Errorf("tie %s: %v", old, err)
+		}
 	}
 }

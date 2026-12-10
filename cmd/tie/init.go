@@ -11,23 +11,20 @@ import (
 
 	"github.com/davidamunga/tie/internal/config"
 	"github.com/davidamunga/tie/internal/detect"
+	"github.com/davidamunga/tie/internal/icons"
 	"github.com/davidamunga/tie/internal/versions"
 )
 
 func initCmd(args []string) error {
 	var c common
-	var iosPath, androidPath, add string
+	var iosPath, androidPath string
 	var dryRun bool
 	fs := newFlags("init", &c)
 	fs.StringVar(&iosPath, "ios", "", "the iOS project to use")
 	fs.StringVar(&androidPath, "android", "", "the Android project to use")
-	fs.StringVar(&add, "add", "", "add a platform to an existing tie.json: ios or android")
 	fs.BoolVar(&dryRun, "dry-run", false, "print tie.json instead of writing it")
 	if err := parse(fs, args); err != nil {
 		return err
-	}
-	if add != "" {
-		return initAdd(c, add, iosPath, androidPath, dryRun)
 	}
 
 	path := c.config
@@ -43,7 +40,7 @@ func initCmd(args []string) error {
 		return err
 	}
 	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%s already exists. To add a platform: tie init --add ios|android. To start again, delete it first", path)
+		return initAgain(c, path, iosPath, androidPath, dryRun)
 	}
 	root := filepath.Dir(path)
 
@@ -59,6 +56,7 @@ func initCmd(args []string) error {
 
 	notes := res.Notes
 	notes = append(notes, adoptSources(cfg)...)
+	notes = append(notes, importable(cfg)...)
 
 	// Start the versions from what the projects have today.
 	var imp *importResult
@@ -69,7 +67,51 @@ func initCmd(args []string) error {
 	} else if imp, err = importVersions(cfg, false); err != nil {
 		notes = append(notes, "versions not imported: "+err.Error())
 	}
-	return finishInit(c, cfg, path, notes, dryRun, cfg.AppNames(), imp, "tie versions, then tie doctor")
+	return finishInit(c, cfg, path, notes, dryRun, cfg.AppNames(), imp, "tie sync, then tie doctor")
+}
+
+// importable names the strings and icons the projects already have, which tie import can take
+// over, when tie.json has no block for them yet.
+func importable(cfg *config.Config) []string {
+	var notes []string
+	if cfg.Strings == nil {
+		ios, android := findNativeStrings(cfg)
+		var files []string
+		for _, f := range []string{ios, android} {
+			if f != "" {
+				files = append(files, f)
+			}
+		}
+		if len(files) > 0 {
+			notes = append(notes, strings.Join(files, " and ")+": tie import strings takes over these strings, keeping their names")
+		}
+	}
+	if cfg.Icons == nil {
+		for _, name := range cfg.AppNames() {
+			if f := icons.FindExisting(cfg, name); f.Icon != nil {
+				notes = append(notes, fmt.Sprintf("%s: tie import icons copies this icon to icons/ and writes every size from it", f.Icon.Path))
+				break
+			}
+		}
+	}
+	return notes
+}
+
+// initAgain runs when tie.json exists: it adds the apps of the platform tie.json doesn't have yet.
+func initAgain(c common, path, iosPath, androidPath string, dryRun bool) error {
+	c.config = path
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	ios, android := cfg.Platforms()
+	switch {
+	case ios && android:
+		return fmt.Errorf("%s already has iOS and Android apps: edit it to add an app, or delete it to start again", rel(cfg, path))
+	case ios:
+		return initAdd(c, "android", iosPath, androidPath, dryRun)
+	}
+	return initAdd(c, "ios", iosPath, androidPath, dryRun)
 }
 
 // stringsFolders are where repos keep i18next strings, in the order init looks.
@@ -191,9 +233,6 @@ func pluralWord(n int, word string) string {
 
 // initAdd adds a platform's apps to an existing tie.json.
 func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error {
-	if platform != "ios" && platform != "android" {
-		return usageError{fmt.Errorf("init: --add is ios or android, not %q", platform)}
-	}
 	cfg, err := config.Load(c.config)
 	if err != nil {
 		return err
@@ -223,7 +262,7 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 	}
 	if len(news) == 0 {
 		flag := "--" + platform
-		return fmt.Errorf("found no %s app under %s: pass %s <path>", platformName(platform), cfg.Root, flag)
+		return fmt.Errorf("%s exists and has no %s app, and tie found none under %s: to add one, pass %s <path>", rel(cfg, cfg.Path), platformName(platform), cfg.Root, flag)
 	}
 
 	var changed []string
@@ -264,14 +303,14 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 	notes := res.Notes
 	if cfg.Strings != nil {
 		for _, n := range stringsOuts(cfg) {
-			notes = append(notes, n+": tie strings writes the shared strings there")
+			notes = append(notes, n+": tie sync writes the shared strings there")
 		}
 	}
 	next := "tie doctor"
 	if cfg.Versions != nil {
-		next = "add the new platform's version to " + cfg.Versions.Source + ", then tie versions and tie doctor"
+		next = "add the new platform's version to " + cfg.Versions.Source + ", then tie sync and tie doctor"
 		if cfg.Versions.Source == versions.Changesets {
-			next = "add versions/<app>-" + platform + "/package.json, then tie versions and tie doctor"
+			next = "add versions/<app>-" + platform + "/package.json, then tie sync and tie doctor"
 		}
 	}
 	return finishInit(c, cfg, cfg.Path, notes, dryRun, changed, nil, next)

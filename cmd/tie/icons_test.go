@@ -54,7 +54,7 @@ func TestIconsImportAndroid(t *testing.T) {
 	dir := fixture(t, "android-only")
 	mustTie(t, dir, "init")
 	addBadges(t, dir)
-	out := mustTie(t, dir, "icons", "import")
+	out := mustTie(t, dir, "import", "icons")
 	for _, want := range []string{"notes: icons/notes.png from app/src/main/ic_launcher-playstore.png (512×512)", "app/src/debug/res/mipmap-anydpi-v26/ic_launcher.xml  created", "app/play-store-icon.png  created"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("import doesn't say %q:\n%s", want, out)
@@ -70,7 +70,7 @@ func TestIconsImportAndroid(t *testing.T) {
 	if xml := readFile(t, dir, "app/src/debug/res/mipmap-anydpi-v26/ic_launcher.xml"); !strings.Contains(xml, `<item android:drawable="@drawable/ic_launcher_foreground" />`) {
 		t.Errorf("the badge isn't over the app's foreground:\n%s", xml)
 	}
-	if out := mustTie(t, dir, "icons"); strings.Contains(out, "created") || strings.Contains(out, "updated") {
+	if out := mustTie(t, dir, "sync", "icons"); strings.Contains(out, "created") || strings.Contains(out, "updated") {
 		t.Errorf("a second run changed files:\n%s", out)
 	}
 	if out, _ := tie(t, dir, "check"); strings.Contains(out, "icon") || strings.Contains(out, "tie_badge") {
@@ -82,7 +82,7 @@ func TestIconsImportAndroid(t *testing.T) {
 	if out, _ := tie(t, dir, "check"); !strings.Contains(out, "app/src/debug/res/drawable-nodpi/tie_badge.png  stale") {
 		t.Errorf("stale:\n%s", out)
 	}
-	mustTie(t, dir, "icons")
+	mustTie(t, dir, "sync", "icons")
 	writeFile(t, dir, "app/play-store-icon.png", readFile(t, dir, "app/src/debug/res/drawable-nodpi/tie_badge.png"))
 	if out, _ := tie(t, dir, "check"); !strings.Contains(out, "app/play-store-icon.png  edited") {
 		t.Errorf("edited:\n%s", out)
@@ -97,10 +97,10 @@ func TestIconsImportRemovesClashes(t *testing.T) {
 	writeFile(t, dir, "tie.json", strings.Replace(readFile(t, dir, "tie.json"), `"versions"`, `"icons": {"source": "icons"},
   "versions"`, 1))
 	writeFile(t, dir, "icons/notes.png", readFile(t, dir, "app/src/main/ic_launcher-playstore.png"))
-	if _, err := tie(t, dir, "icons"); err == nil || !strings.Contains(err.Error(), "mipmap-xxxhdpi/ic_launcher.webp: is the same resource as tie's ic_launcher.png") {
+	if _, err := tie(t, dir, "sync", "icons"); err == nil || !strings.Contains(err.Error(), "mipmap-xxxhdpi/ic_launcher.webp: is the same resource as tie's ic_launcher.png") {
 		t.Fatalf("no clash: %v", err)
 	}
-	out := mustTie(t, dir, "icons", "import")
+	out := mustTie(t, dir, "import", "icons")
 	if !strings.Contains(out, "notes: kept icons/notes.png") || !strings.Contains(out, "- app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp  removed") || !strings.Contains(out, "mipmap-xxxhdpi/ic_launcher.png  created") {
 		t.Errorf("import:\n%s", out)
 	}
@@ -112,7 +112,7 @@ func TestIconsImportBoth(t *testing.T) {
 	dir := fixture(t, "both")
 	mustTie(t, dir, "init")
 	addBadges(t, dir)
-	out := mustTie(t, dir, "icons", "import")
+	out := mustTie(t, dir, "import", "icons")
 	for _, want := range []string{
 		"client: icons/client.png from ios/Client/Resources/Assets.xcassets/AppIcon.appiconset/icon.png (1024×1024)",
 		"- ios/Client/Resources/Assets.xcassets/AppIcon.appiconset/icon.png  removed",
@@ -142,24 +142,28 @@ func TestIconsImportBoth(t *testing.T) {
 func TestIconsErrors(t *testing.T) {
 	dir := fixture(t, "android-only")
 	mustTie(t, dir, "init")
-	if _, err := tie(t, dir, "icons"); err == nil || !strings.Contains(err.Error(), "no icons block") {
+	if _, err := tie(t, dir, "sync", "icons"); err == nil || !strings.Contains(err.Error(), "no icons block") {
 		t.Errorf("no block: %v", err)
 	}
 	writeFile(t, dir, "tie.json", strings.Replace(readFile(t, dir, "tie.json"), `"versions"`, `"icons": {"source": "icons"},
   "versions"`, 1))
-	if _, err := tie(t, dir, "icons"); err == nil || !strings.Contains(err.Error(), "icons/notes.png: missing") {
+	if _, err := tie(t, dir, "sync", "icons"); err == nil || !strings.Contains(err.Error(), "icons/notes.png: missing") {
 		t.Errorf("no source: %v", err)
 	}
-	out, err := tie(t, dir, "icons", "--json")
-	var res struct {
-		Error    string
-		Problems []struct{ Severity, File string }
+	out, err := tie(t, dir, "sync", "icons", "--json")
+	var all struct {
+		Icons struct {
+			Error    string
+			Problems []struct{ Severity, File string }
+		}
 	}
-	if jerr := json.Unmarshal([]byte(out), &res); jerr != nil || !errors.Is(err, errSilent) || res.Problems[0].File != "icons/notes.png" {
+	jerr := json.Unmarshal([]byte(out), &all)
+	res := all.Icons
+	if jerr != nil || !errors.Is(err, errSilent) || len(res.Problems) == 0 || res.Problems[0].File != "icons/notes.png" {
 		t.Errorf("--json: %v %v\n%s", jerr, err, out)
 	}
 	var ue usageError
-	if _, err := tie(t, dir, "icons", "nope"); !errors.As(err, &ue) {
+	if _, err := tie(t, dir, "sync", "nope"); !errors.As(err, &ue) {
 		t.Errorf("unknown command: %v", err)
 	}
 }

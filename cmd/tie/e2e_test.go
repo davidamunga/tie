@@ -56,7 +56,7 @@ func TestEndToEndSplit(t *testing.T) {
 	// A bump in one repo changes only its platform's version in the shared file, so the other
 	// repo's version survives it.
 	ios := filepath.Join(src, "notes-ios")
-	mustTie(t, ios, "versions", "bump", "notes", "minor")
+	mustTie(t, ios, "bump", "notes", "minor")
 	if got := readFile(t, ios, "shared/versions.json"); !strings.Contains(got, `"notes": { "ios": "2.4.0", "android": "2.3.0" }`) {
 		t.Errorf("after an iOS bump, shared/versions.json is\n%s", got)
 	}
@@ -66,7 +66,7 @@ func TestEndToEndSplit(t *testing.T) {
 // runAll runs what a user runs after init, then check, which must pass.
 func runAll(t *testing.T, dir string) {
 	t.Helper()
-	for _, cmd := range []string{"versions", "strings", "icons", "check", "doctor"} {
+	for _, cmd := range []string{"sync", "check", "doctor"} {
 		mustTie(t, dir, cmd)
 	}
 }
@@ -85,10 +85,10 @@ func checkCatches(t *testing.T, dir string) {
 	}{
 		{"source change", func() {
 			edit(t, dir, "strings/en-US/app.json", `"Save"`, `"Save note"`)
-		}, tieStrings, gen.Stale, "tie strings"},
+		}, tieStrings, gen.Stale, "tie sync strings"},
 		{"hand edit", func() {
 			edit(t, dir, "ios/Notes/Version.xcconfig", "2.3.0", "2.3.1")
-		}, "ios/Notes/Version.xcconfig", gen.Edited, "tie versions"},
+		}, "ios/Notes/Version.xcconfig", gen.Edited, "tie sync versions"},
 	} {
 		c.change()
 		out, err := tie(t, dir, "check")
@@ -113,7 +113,7 @@ func checkCatches(t *testing.T, dir string) {
 			t.Errorf("%s: check --json has no %s %s\n%s", c.name, c.status, c.path, out)
 		}
 		// The fix check names puts it right.
-		mustTie(t, dir, strings.Fields(c.fix)[1], "--force")
+		mustTie(t, dir, append(strings.Fields(c.fix)[1:], "--force")...)
 		mustTie(t, dir, "check")
 	}
 }
@@ -192,9 +192,10 @@ func TestAdoptOnePlatformApp(t *testing.T) {
 		t.Fatalf("check after init (%v):\n%s", err, out)
 	}
 
-	// 2. Do what tie versions setup says: delete the literals, add its lines.
+	// 2. Do what tie doctor says: delete the literals, add its lines.
 	var setup struct{ Steps []struct{ File, Code string } }
-	if err := json.Unmarshal([]byte(mustTie(t, dir, "versions", "setup", "--json")), &setup); err != nil {
+	out, _ = tie(t, dir, "doctor", "--json") // fails until the steps are done
+	if err := json.Unmarshal([]byte(out), &setup); err != nil {
 		t.Fatal(err)
 	}
 	gradle := readFile(t, dir, "app/build.gradle.kts")
@@ -207,29 +208,29 @@ func TestAdoptOnePlatformApp(t *testing.T) {
 		}
 	}
 	writeFile(t, dir, "app/build.gradle.kts", gradle)
-	mustTie(t, dir, "versions")
+	mustTie(t, dir, "sync", "versions")
 	mustTie(t, dir, "check")
 	if out := mustTie(t, dir, "doctor"); strings.Contains(out, "✗") {
 		t.Errorf("doctor after versions setup:\n%s", out)
 	}
 
 	// 3. Strings: import, and the hand-written strings.xml keeps only what tie doesn't write.
-	mustTie(t, dir, "strings", "import")
-	mustTie(t, dir, "strings")
+	mustTie(t, dir, "import", "strings")
+	mustTie(t, dir, "sync", "strings")
 	mustTie(t, dir, "check")
 	if res := readFile(t, dir, "app/src/main/res/values/strings.xml"); !strings.Contains(res, `name="sort_orders"`) || strings.Contains(res, `name="app_name"`) {
 		t.Errorf("strings.xml after import:\n%s", res)
 	}
 
 	// 4. Icons: import, then a badge on debug builds.
-	mustTie(t, dir, "icons", "import")
+	mustTie(t, dir, "import", "icons")
 	addBadges(t, dir)
-	mustTie(t, dir, "icons")
+	mustTie(t, dir, "sync", "icons")
 	mustTie(t, dir, "check")
 
 	// 5. Later, an iOS app: init --add, its version, and the shared strings appear on iOS at once.
 	copyDir(t, filepath.Join("..", "..", "testdata", "e2e", "xcodegen", "ios"), filepath.Join(dir, "ios"))
-	mustTie(t, dir, "init", "--add", "ios")
+	mustTie(t, dir, "init")
 	edit(t, dir, "versions.json", `"android": "1.2.0"`, `"ios": "1.2.0", "android": "1.2.0"`)
 	runAll(t, dir)
 	if xc := readFile(t, dir, "ios/Notes/Resources/Tie.xcstrings"); !strings.Contains(xc, `"app.saveNote"`) {
@@ -250,10 +251,10 @@ func TestRemovedBlock(t *testing.T) {
 	writeFile(t, dir, "tie.json", string(data))
 
 	out, err := tie(t, dir, "check")
-	if err == nil || !strings.Contains(out, "ios/Notes/Resources/Tie.xcstrings  extra: tie.json has no strings block now") || !strings.Contains(out, "run tie strings to delete it") {
+	if err == nil || !strings.Contains(out, "ios/Notes/Resources/Tie.xcstrings  extra: tie.json has no strings block now") || !strings.Contains(out, "run tie sync strings to delete it") {
 		t.Errorf("check (%v):\n%s", err, out)
 	}
-	out = mustTie(t, dir, "strings")
+	out = mustTie(t, dir, "sync", "strings")
 	if !strings.Contains(out, "removed the files it wrote") {
 		t.Errorf("strings:\n%s", out)
 	}
@@ -261,7 +262,7 @@ func TestRemovedBlock(t *testing.T) {
 		t.Errorf("Tie.xcstrings is still there: %v", err)
 	}
 	mustTie(t, dir, "check")
-	if _, err := tie(t, dir, "strings"); err == nil || !strings.Contains(err.Error(), "no strings block") {
+	if _, err := tie(t, dir, "sync", "strings"); err == nil || !strings.Contains(err.Error(), "no strings block") {
 		t.Errorf("strings with nothing to remove: %v", err)
 	}
 }
