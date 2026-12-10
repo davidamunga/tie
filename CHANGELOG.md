@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.2.0 (2026-12-10)
+### Minor Changes
+- New commands, fewer of them. `tie sync` writes every area (versions, strings, icons) in one run, or the areas you name, and replaces `tie versions`, `tie strings` and `tie icons`. `tie bump minor` (or `major`, `patch`, or a version like `2.4.0`) replaces `tie versions bump` and `tie versions set`. `tie import versions|strings|icons` replaces the three `import` commands. `tie doctor` now also shows the lines a build needs to use tie's versions, in place of `tie versions setup`. `tie init` run again adds the other platform's apps, in place of `tie init --add`, and points to `tie import` when the projects have their own strings or icons. `tie --version` replaces `tie version`, and `tie <command> --help` describes one command. The old commands stop with a message that names their replacement. The "don't edit" header of generated strings and version files now names the new commands, so run `tie sync` once after you upgrade; until then, `tie check` reports those files as stale.
+- Every command takes `--verbose`, or reads `TIE_DEBUG=1`, and then prints on stderr, in the same line format as saw, why it did what it did: which `tie.json` it used, which projects `tie init` found or skipped, where it read each current version and id or why it couldn't, and for each file whether it exists, is in the manifest, matches the sources or was edited by hand. With `--json`, these lines are JSON with saw's field names (`message`, and a lowercase `level`), so one `jq` filter reads the logs of both tools. Normal output on stdout does not change.
+
+### Patch Changes
+- `tie init` prints the `tie.json` it wrote relative to the repo root ("Wrote tie.json"), like every other path tie prints, instead of its absolute path.
+- Fix: on Windows, `tie import icons` (`tie icons import` before 0.2.0) failed with "The system cannot find the path specified" when `icons/` didn't exist yet. It now creates the folder.
+
 ## 0.1.0
 
 The first release: versions, strings and icons for iOS and Android apps, from one source at the repo root.
