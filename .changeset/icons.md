@@ -1,5 +1,0 @@
----
-tie: patch
----
-
-`tie icons`: every app icon from one square PNG per app (`icons/<app>.png`): iOS's single-size `AppIcon.appiconset`, with dark and tinted icons from `icons/<app>/dark.png` and `tinted.png`; Android's launcher icons below API 26, its adaptive icon from `foreground.png`, `background.png` and `monochrome.png`, and a 512×512 Play Store icon. Badges (`icons.badges`, picked per Xcode configuration and Gradle build type) draw a labelled band on the icon: an `AppIcon-<Badge>.appiconset` per badge on iOS, and on Android the app's own adaptive icon with the badge laid over its foreground and monochrome layers, in `src/<buildType>/res`. `tie icons import` copies each app's current icon into `icons/` and takes over its icon files. `tie check` fails when a configuration doesn't build its icon set; `tie doctor` warns about a missing `android:icon` and a badged build type Gradle doesn't declare. PNGs that differ only by rounding (drawn on another machine) no longer fail `tie check`.

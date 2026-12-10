@@ -102,6 +102,10 @@ func TestInitFixtures(t *testing.T) {
 			if !strings.Contains(out, "Next: tie versions") {
 				t.Errorf("output doesn't say what's next:\n%s", out)
 			}
+			// Printed paths are relative to tie.json, never absolute.
+			if !strings.HasPrefix(out, "Wrote tie.json\n") {
+				t.Errorf("output doesn't start with the relative path:\n%s", out)
+			}
 
 			// Until tie versions runs, check finds its files missing.
 			if out, err := tie(t, dir, "check"); err == nil || !strings.Contains(out, "missing") {
