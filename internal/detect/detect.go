@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -158,9 +159,11 @@ func findIOS(root, override string, res *Result) error {
 			}
 		})
 		for _, x := range xcodeprojs {
-			if !generated[filepath.Dir(x.file)] {
-				projects = append(projects, x)
+			if generated[filepath.Dir(x.file)] {
+				logger().Debug("skipped", "path", rel(root, x.file), "reason", "XcodeGen or Tuist generates it from the project file beside it")
+				continue
 			}
+			projects = append(projects, x)
 		}
 		sort.Slice(projects, func(i, j int) bool { return projects[i].file < projects[j].file })
 	}
@@ -173,11 +176,16 @@ func findIOS(root, override string, res *Result) error {
 			if override != "" {
 				return err
 			}
+			logger().Debug("skipped", "path", rel(root, p.file), "reason", "tie couldn't read it", "error", err)
 			res.Notes = append(res.Notes, fmt.Sprintf("skipped %s: %v", rel(root, p.file), err))
 			continue
 		}
 		if len(apps) == 0 {
+			logger().Debug("skipped", "path", rel(root, p.file), "reason", "no application target")
 			continue
+		}
+		for _, a := range apps {
+			logger().Info("found an iOS app", "project", rel(root, p.file), "target", a.Target, "id", a.App.ID, "path", a.App.Path)
 		}
 		withApps = append(withApps, rel(root, p.file))
 		found = append(found, apps...)
@@ -254,6 +262,8 @@ func readIOS(root string, p iosProject) ([]IOSApp, []string, error) {
 		app.ID = baseID(ids)
 		if app.ID == "" {
 			app.ID = "com.example." + strings.ToLower(t.Name)
+			logger().Debug("couldn't read the bundle id", "path", where, "target", t.Name,
+				"reason", "no PRODUCT_BUNDLE_IDENTIFIER in the target's configurations", "configurations", len(t.Configs))
 			notes = append(notes, fmt.Sprintf("%s: couldn't read the bundle id of target %s; set apps.*.ios.id in tie.json", where, t.Name))
 		} else if strings.Contains(app.ID, "$") {
 			notes = append(notes, fmt.Sprintf("%s: target %s's bundle id %q uses a build setting; replace it with the literal id in tie.json", where, t.Name, app.ID))
@@ -362,9 +372,11 @@ func findAndroid(root, override string, res *Result) error {
 					nested = true
 				}
 			}
-			if !nested {
-				top = append(top, s)
+			if nested {
+				logger().Debug("skipped", "path", rel(root, s), "reason", "an included build of the Gradle project above it")
+				continue
 			}
+			top = append(top, s)
 		}
 		settings = top
 	}
@@ -374,7 +386,11 @@ func findAndroid(root, override string, res *Result) error {
 	for _, s := range settings {
 		apps, notes := readAndroid(root, s)
 		if len(apps) == 0 {
+			logger().Debug("skipped", "path", rel(root, s), "reason", "no module applies the Android application plugin")
 			continue
+		}
+		for _, a := range apps {
+			logger().Info("found an Android app", "path", a.App.Path, "project", rel(root, s), "module", a.Module, "id", a.App.ID)
 		}
 		withApps = append(withApps, rel(root, s))
 		found = append(found, apps...)
@@ -437,11 +453,15 @@ func readAndroid(root, settings string) ([]AndroidApp, []string) {
 		where := rel(root, p)
 		if m := appID.FindStringSubmatch(src); m != nil {
 			app.ID = m[1]
+			logger().Debug("read the applicationId", "path", where, "id", app.ID)
 		} else if m := namespaceRe.FindStringSubmatch(src); m != nil {
 			app.ID = m[1]
+			logger().Debug("no applicationId, used the namespace", "path", where, "id", app.ID)
 			notes = append(notes, fmt.Sprintf("%s: no applicationId, so used the namespace %s; check apps.*.android.id in tie.json", where, m[1]))
 		} else {
 			app.ID = "com.example." + strings.ToLower(filepath.Base(moduleDir))
+			logger().Debug("couldn't read the applicationId", "path", where,
+				"reason", "no literal applicationId or namespace in the module's build file")
 			notes = append(notes, fmt.Sprintf("%s: couldn't read the applicationId (set in a convention plugin?); set apps.*.android.id in tie.json", where))
 		}
 		if strings.Contains(app.ID, "$") {
@@ -515,3 +535,6 @@ func isDir(p string) bool {
 
 // ErrNothingFound is returned by Apps when there are no apps.
 var ErrNothingFound = errors.New("found no iOS or Android app: pass --ios <path> or --android <path>")
+
+// logger labels detection's --verbose lines.
+func logger() *slog.Logger { return slog.Default().With("scope", "detect") }

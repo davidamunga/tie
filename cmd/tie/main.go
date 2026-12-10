@@ -52,8 +52,9 @@ Usage:
   check    fail when a generated file is out of date or was edited by hand (for CI)
   version  tie's own version
 
-Every command takes --json (for scripts and agents) and --config <path> (default: the nearest
-tie.json).
+Every command takes --json (for scripts and agents), --config <path> (default: the nearest
+tie.json) and --verbose, which prints on stderr why tie did what it did. TIE_DEBUG=1 does the
+same as --verbose.
 `
 
 // usageError exits with code 2 instead of 1.
@@ -105,8 +106,9 @@ func run(args []string) error {
 
 // common are the flags every command takes.
 type common struct {
-	json   bool
-	config string
+	json    bool
+	config  string
+	verbose bool
 }
 
 func newFlags(name string, c *common) *flag.FlagSet {
@@ -114,6 +116,7 @@ func newFlags(name string, c *common) *flag.FlagSet {
 	fs.SetOutput(io.Discard) // errors are returned and printed once, by main
 	fs.BoolVar(&c.json, "json", false, "print JSON")
 	fs.StringVar(&c.config, "config", "", "path to tie.json")
+	fs.BoolVar(&c.verbose, "verbose", false, "print on stderr why tie did what it did")
 	return fs
 }
 
@@ -128,7 +131,13 @@ func parse(fs *flag.FlagSet, args []string) error {
 	if fs.NArg() > 0 {
 		return usageError{fmt.Errorf("%s: unexpected argument %q", fs.Name(), fs.Arg(0))}
 	}
+	setupLog(flagOn(fs, "verbose"), flagOn(fs, "json"))
 	return nil
+}
+
+func flagOn(fs *flag.FlagSet, name string) bool {
+	f := fs.Lookup(name)
+	return f != nil && f.Value.String() == "true"
 }
 
 func printJSON(v any) error {

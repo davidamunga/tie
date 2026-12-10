@@ -4,6 +4,7 @@ package gen
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -75,6 +77,19 @@ func (c Change) Failed() bool {
 	return false
 }
 
+// level is how much a --verbose line about this change matters: a warning when it fails
+// tie check or touched a file someone edited, info when tie wrote or deleted the file, and debug
+// when nothing happened.
+func (c Change) level() slog.Level {
+	switch {
+	case c.Failed(), c.Status == Foreign, c.Status == Overwritten, c.Status == Released:
+		return slog.LevelWarn
+	case c.Status == Unchanged:
+		return slog.LevelDebug
+	}
+	return slog.LevelInfo
+}
+
 type Options struct {
 	// Check compares without writing anything, the manifest included.
 	Check bool
@@ -123,6 +138,7 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 
 		if exists && have != want && o.Kind == PNG && Near(current, o.Data) {
 			// The same image drawn on another machine (see Near): the file stays as it is.
+			slog.Debug("same image within rounding, kept", "scope", owner, "path", o.Path, "reason", "pixels differ by at most 2 of 255")
 			want = have
 		}
 
@@ -156,6 +172,9 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 		if !opt.Check && c.Status != Foreign {
 			m.Files[o.Path] = manifest.Entry{Owner: owner, Hash: want}
 		}
+		slog.Log(context.Background(), c.level(), string(c.Status), "scope", owner, "path", o.Path,
+			"exists", exists, "in_manifest", inManifest, "matches_sources", exists && have == want,
+			"edited_by_hand", exists && inManifest && have != entry.Hash)
 		changes = append(changes, c)
 	}
 
@@ -194,6 +213,8 @@ func Run(root string, m *manifest.Manifest, owner string, outs []Output, opt Opt
 		if !opt.Check {
 			delete(m.Files, p)
 		}
+		slog.Log(context.Background(), c.level(), string(c.Status), "scope", owner, "path", p,
+			"reason", "no longer generated", "exists", exists, "edited_by_hand", exists && have != entry.Hash)
 		changes = append(changes, c)
 	}
 

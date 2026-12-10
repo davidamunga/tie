@@ -157,6 +157,9 @@ All commands accept these options:
 
 - `--json` gives the output as JSON, for scripts and coding agents.
 - `--config <path>` sets the `tie.json` file to use. The default is the nearest `tie.json`.
+- `--verbose` writes the reason for each decision to stderr. For example, it shows the `tie.json`
+  that tie uses, the projects that `tie init` finds, and the state of each file. The output on
+  stdout does not change. `TIE_DEBUG=1` has the same effect.
 
 ## Rules that tie obeys
 
@@ -179,6 +182,20 @@ All commands accept these options:
   `tie.schema.json` gives completion and checks in your editor.
 - [CHANGELOG.md](CHANGELOG.md): the changes in each release.
 
+## Use tie with saw
+
+[saw](https://github.com/davidamunga/saw) shows the logs, the network requests and the crashes of
+the app on a device. tie manages the repository. saw examines the app while it operates.
+
+saw reads the app names and ids from `tie.json`. Thus, you do not need a `saw.json` file:
+
+```sh
+saw stream --app notes        # the logs of the app "notes" on the connected device or simulator
+```
+
+On Android, saw uses the id of the debug build, for example `com.example.notes.debug`. A
+`saw.json` file that lists apps has priority over `tie.json`.
+
 ## Project status
 
 The version of tie is less than 1.0. The format of `tie.json` can change between minor versions.
@@ -186,9 +203,6 @@ The version of tie is less than 1.0. The format of `tie.json` can change between
 
 The tests use real XcodeGen, Tuist, `.xcodeproj` and Gradle projects. CI builds these projects
 with `xcodebuild` and Gradle.
-
-tie and [saw](https://github.com/davidamunga/saw) are related tools. tie manages the
-repository. saw examines the app while it operates.
 
 ## Contributions
 
