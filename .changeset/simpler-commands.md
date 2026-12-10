@@ -1,5 +1,0 @@
----
-tie: minor
----
-
-New commands, fewer of them. `tie sync` writes every area (versions, strings, icons) in one run, or the areas you name, and replaces `tie versions`, `tie strings` and `tie icons`. `tie bump minor` (or `major`, `patch`, or a version like `2.4.0`) replaces `tie versions bump` and `tie versions set`. `tie import versions|strings|icons` replaces the three `import` commands. `tie doctor` now also shows the lines a build needs to use tie's versions, in place of `tie versions setup`. `tie init` run again adds the other platform's apps, in place of `tie init --add`, and points to `tie import` when the projects have their own strings or icons. `tie --version` replaces `tie version`, and `tie <command> --help` describes one command. The old commands stop with a message that names their replacement. The "don't edit" header of generated strings and version files now names the new commands, so run `tie sync` once after you upgrade; until then, `tie check` reports those files as stale.

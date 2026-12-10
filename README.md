@@ -112,7 +112,7 @@ Do these steps at the root of your repository.
            with:
              mise_toml: |
                [tools]
-               "github:davidamunga/tie" = "0.1"
+               "github:davidamunga/tie" = "0.2"
          - run: tie check
    ```
 
