@@ -130,7 +130,7 @@ configuration:
 
 | Project | Change |
 |---|---|
-| `.xcodeproj` | Add `Version.xcconfig` to the project, with no target. Then select the project, open **Info → Configurations**, and select `Version.xcconfig` for the app target in each configuration. |
+| `.xcodeproj` | Add `Version.xcconfig` to the project, with no target. Then select the project (not the target), and open the **Info** tab. Under **Configurations**, expand each configuration, and set **Based on Configuration File** of the app target to `Version.xcconfig`. The menu shows only the files that are in the project. |
 | XcodeGen | In `project.yml`, add `configFiles: {Debug: Notes/Version.xcconfig, Release: Notes/Version.xcconfig}` to the target. |
 | Tuist | In `Project.swift`, add `settings: .settings(configurations: [.debug(name: "Debug", xcconfig: "Notes/Version.xcconfig"), .release(name: "Release", xcconfig: "Notes/Version.xcconfig")])` to the target. |
 | A target that has an `.xcconfig` file | Add `#include "Version.xcconfig"` to that file, with the path from that file. |
@@ -374,6 +374,21 @@ These features stop `tie sync` with an error that names the file and the key:
 - Format hints, for example `{{name, uppercase}}` or `{{price, currency}}`. Format the value in
   the app, and then give the text.
 
+### Add a language
+
+1. Make a folder for the locale in `strings/`, for example `strings/de/`, with the keys that you
+   translate. The other keys use the text of the base locale.
+2. Run `tie sync strings`. tie adds the language to `Tie.xcstrings`, writes
+   `values-de/tie_strings.xml`, and adds the locale to `tie_locales_config.xml`.
+3. Run `tie doctor`. It shows the project changes that remain:
+   - On Android, `<application>` in `AndroidManifest.xml` must have
+     `android:localeConfig="@xml/tie_locales_config"`. Then the per-app language setting of
+     Android 13 and later shows the language. You do this one time.
+   - On iOS, the app contains the language after the next build, and you do not have to change
+     the project. But the Xcode editor shows the language only if the project has it. To add it,
+     select the project, open the **Info** tab, and add the language under **Localizations**. An
+     XcodeGen project adds the language when you generate it again.
+
 ### Platform-only keys
 
 - Keys that start with `ios.` go to iOS only.
@@ -590,7 +605,7 @@ How you add the files depends on the project:
 |---|---|
 | Xcode 16 or later, with folders | The folder adds its new files to the target. No step is necessary. |
 | XcodeGen or Tuist | The `sources` or `resources` paths of the target add the files, if the paths include the folder. Generate the project again. |
-| `.xcodeproj` with groups | Add each file to the project one time. Drag `Tie.xcstrings` into the group, and select the app target. Add `Version.xcconfig` with no target (see [Connect the builds to the version files](#connect-the-builds-to-the-version-files)). |
+| `.xcodeproj` with groups | Add each file to the project one time. Select **File → Add Files to "<project>"…**, select `Tie.xcstrings`, and select the app target. Add `Version.xcconfig` with no target (see [Connect the builds to the version files](#connect-the-builds-to-the-version-files)). |
 
 `tie check` cannot find a file that is not in the project. Do this step one time when you start
 to use tie, and one time when tie writes a file in a new folder.
