@@ -204,13 +204,69 @@ tie changes each dot in a key to an underscore. The key `calls.room.joined` beco
 
 ### Placeholders and plurals
 
+Write the variables of a string as i18next placeholders:
+
+```json
+{
+  "app": {
+    "greeting": "Hello, {{name}}!",
+    "invite": "{{name}} invited you to {{list}}",
+    "notes_one": "{{count}} note",
+    "notes_other": "{{count}} notes"
+  }
+}
+```
+
+`tie sync` changes each placeholder to the format of each platform:
+
 | i18next | iOS | Android |
 |---|---|---|
-| `{{name}}` | `%1$@` | `%1$s` |
-| `{{count}}` | A number | A number |
+| `Hello, {{name}}!` | `Hello, %1$@!` | `Hello, %1$s!` |
+| `{{name}} invited you to {{list}}` | `%1$@ invited you to %2$@` | `%1$s invited you to %2$s` |
+| `{{count}} notes` | A plural, `%1$lld notes` | `<plurals>`, `%1$d notes` |
 
-`{{count}}` also selects the plural form. Use the i18next plural suffixes, for example
-`files_one`, `files_few` and `files_other`. Each plural must have an `_other` form.
+These rules apply to placeholders:
+
+- `{{count}}` is a number. It also selects the plural form. Use the i18next plural suffixes, for
+  example `notes_one`, `notes_few` and `notes_other`. Each plural must have an `_other` form.
+- All other placeholders are text. To show a price or a date, format the value in the app, and
+  then give the text.
+- tie gives each placeholder the number of its first position in the base text. Give the values
+  in that order. In the `invite` example, give the name first and the list second.
+- A translation can put the placeholders in a different order. The numbers do not change, so the
+  values go into the correct positions. For example, `{{list}} : {{name}} vous a invité` becomes
+  `%2$s : %1$s vous a invité`.
+
+#### Use the strings on iOS
+
+The key stays the same, and the table is `Tie`:
+
+```swift
+let greeting = String(format: String(localized: "app.greeting", table: "Tie"), name)
+let invite = String(format: String(localized: "app.invite", table: "Tie"), name, listName)
+let notes = String(format: String(localized: "app.notes", table: "Tie"), count)
+
+Text(invite) // SwiftUI
+```
+
+Do not use string interpolation in the key, for example `Text("app.invite \(name)")`. Swift then
+looks for the key `app.invite %@`, and that key does not exist.
+
+#### Use the strings on Android
+
+The resource name has underscores in place of dots:
+
+```kotlin
+getString(R.string.app_invite, name, listName)
+resources.getQuantityString(R.plurals.app_notes, count, count)
+
+// Jetpack Compose
+stringResource(R.string.app_invite, name, listName)
+pluralStringResource(R.plurals.app_notes, count, count)
+```
+
+For a plural, give `count` two times: the first selects the plural form, and the second goes into
+`{{count}}`.
 
 ### Platform-only keys
 
