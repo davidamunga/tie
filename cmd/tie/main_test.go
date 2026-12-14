@@ -301,3 +301,88 @@ func TestUsage(t *testing.T) {
 		}
 	}
 }
+
+// twoIOSProjects makes a repo with two iOS projects, client/ and admin/, and one Android project.
+func twoIOSProjects(t *testing.T) string {
+	t.Helper()
+	dir := fixture(t, "both")
+	if err := os.Rename(filepath.Join(dir, "ios"), filepath.Join(dir, "client")); err != nil {
+		t.Fatal(err)
+	}
+	admin := fixture(t, "both")
+	yml := filepath.Join(admin, "ios", "project.yml")
+	data, _ := os.ReadFile(yml)
+	os.WriteFile(yml, []byte(strings.ReplaceAll(string(data), "com.example.client", "com.example.admin")), 0o644)
+	if err := os.Rename(filepath.Join(admin, "ios"), filepath.Join(dir, "admin")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// --ios once for each project uses all of them.
+func TestInitSeveralProjects(t *testing.T) {
+	dir := twoIOSProjects(t)
+	if _, err := tie(t, dir, "init", "--dry-run"); err == nil || !strings.Contains(err.Error(), "pass it once for each project") {
+		t.Fatalf("init with two iOS projects: %v", err)
+	}
+	out, err := tie(t, dir, "init", "--ios", "client", "--ios", "admin")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cfg, err := config.Load(filepath.Join(dir, "tie.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, admin := cfg.Apps["client"], cfg.Apps["admin"]
+	if client.IOS == nil || client.Android == nil || client.IOS.Path != "client/Client" {
+		t.Errorf("client: %+v", client)
+	}
+	if admin.IOS == nil || admin.Android != nil || admin.IOS.Path != "admin/Client" {
+		t.Errorf("admin: %+v", admin)
+	}
+}
+
+// tie init --ios <path> adds a project's apps to an existing tie.json.
+func TestInitAddProject(t *testing.T) {
+	dir := twoIOSProjects(t)
+	if out, err := tie(t, dir, "init", "--ios", "client"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := tie(t, dir, "init"); err == nil || !strings.Contains(err.Error(), "tie init --ios <path>") {
+		t.Fatalf("init with both platforms: %v", err)
+	}
+	out, err := tie(t, dir, "init", "--ios", "admin", "--ios", "client")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "client/Client is already in tie.json, as app client") {
+		t.Errorf("doesn't say client is already there:\n%s", out)
+	}
+	cfg, err := config.Load(filepath.Join(dir, "tie.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Apps) != 2 || cfg.Apps["admin"].IOS == nil || cfg.Apps["client"].Android == nil {
+		t.Fatalf("apps: %+v", cfg.Apps)
+	}
+	if _, err := tie(t, dir, "init", "--ios", "admin"); err == nil || !strings.Contains(err.Error(), "nothing to add") {
+		t.Fatalf("adding admin again: %v", err)
+	}
+}
+
+// A project in a folder tie doesn't search is named, with the flag that uses it.
+func TestInitNamesSkippedProjects(t *testing.T) {
+	dir := fixture(t, "both")
+	os.MkdirAll(filepath.Join(dir, "build"), 0o755)
+	if err := os.Rename(filepath.Join(dir, "ios"), filepath.Join(dir, "build", "ios")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := tie(t, dir, "init", "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "build/ios/project.yml: not searched, because tie doesn't search build folders. If it's your app, run tie init --ios build/ios/project.yml"
+	if !strings.Contains(out, want) {
+		t.Errorf("no note on the skipped project:\n%s", out)
+	}
+}
