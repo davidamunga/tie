@@ -1,0 +1,74 @@
+name: release-pr
+
+# Keeps a "Release vX.Y.Z" pull request open while main has changesets. It runs
+# `changeset version`, which bumps version.txt, adds the changesets to CHANGELOG.md and removes
+# them, on the release/next branch. Merging that pull request releases tie (see release.yml).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push release/next
+  pull-requests: write # open and update the release pull request
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  release-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for changesets
+        id: pending
+        run: |
+          if ls .changeset/*.md >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changesets on main, so nothing to release."
+          fi
+      - uses: actions/setup-go@v7
+        if: steps.pending.outputs.found == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Version
+        if: steps.pending.outputs.found == 'true'
+        run: |
+          go install github.com/jakoblorz/go-changesets/cmd/changeset@v0.0.9
+          changeset version --project tie
+          echo "VERSION=$(cat version.txt)" >> "$GITHUB_ENV"
+      - name: Open or update the release pull request
+        if: steps.pending.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # This version's section of CHANGELOG.md is the pull request's description.
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          {
+            echo "Merging this releases tie v$VERSION: the release workflow tags the merge, builds every platform and updates the Homebrew tap."
+            echo
+            echo "This pull request is kept up to date by the release-pr workflow. Don't edit it: add a changeset to main instead."
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } > "$RUNNER_TEMP/body.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout -B release/next
+          git add -A
+          git commit -q -m "Release v$VERSION"
+          # release/next belongs to this workflow: each run replaces it with a fresh commit on main.
+          git push --force origin release/next
+
+          pr=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "Release v$VERSION" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head release/next --base main --title "Release v$VERSION" --body-file "$RUNNER_TEMP/body.md"
+          fi
