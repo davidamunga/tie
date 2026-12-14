@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="tie init finds an iOS app and an Android app. tie sync writes the files for the two platforms. tie check shows no problems. tie bump changes the two apps to version 2.4.0. After a manual edit to Version.xcconfig, tie check shows the file and the fix." width="800">
+  <img src="docs/assets/demo.gif" alt="tie init finds an iOS app and an Android app, and tie sync writes their files. After a change to a string, tie check names the two stale files and tie sync strings updates them. tie bump minor moves both apps to 2.4.0, then tie bump patch --platform android moves only Android to 2.4.1. A hand edit to Version.xcconfig fails tie check with the fix, and tie sync versions makes the check pass." width="800">
 </p>
 
 ## What tie does
