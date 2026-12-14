@@ -1,11 +1,21 @@
 name: release
 
+# A release starts when a "Release vX.Y.Z" pull request (from prepare-release.yml) is merged: that
+# changes version.txt on main, and this workflow tags the merge and releases it. Pushing a vX.Y.Z
+# tag by hand still works too.
 on:
   push:
+    branches: [main]
+    paths: [version.txt]
     tags: ["v*"]
+  workflow_dispatch: # release main's version.txt, if it has no tag yet
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
-  contents: write # create the GitHub release
+  contents: write # push the tag and create the GitHub release
   id-token: write # sign the build provenance
   attestations: write # store it
 
@@ -20,10 +30,36 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # no dependencies, so nothing to cache
+      # On main, tag the commit with version.txt's version, unless that tag exists: then this
+      # version is already released, and the rest of the job is skipped.
+      - name: Tag the release
+        id: tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases come from main, not $GITHUB_REF_NAME."
+            exit 1
+          fi
+          version=$(cat version.txt)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already tagged, so there is nothing to release."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$version" -m "v$version"
+          git push origin "v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       # The release notes are this version's section of CHANGELOG.md (see CONTRIBUTING.md).
       - name: Check the version and get its notes
+        if: steps.tag.outputs.version != ''
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$VERSION"
           if [ "$(cat version.txt)" != "$version" ]; then
             echo "::error::The tag is v$version but version.txt says $(cat version.txt). Run changeset version first."
             exit 1
@@ -38,6 +74,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/notes.md"
       - uses: goreleaser/goreleaser-action@v7
+        if: steps.tag.outputs.version != ''
         with:
           version: "~> v2"
           args: release --clean --release-notes ${{ runner.temp }}/notes.md
@@ -47,5 +84,6 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       # Build provenance for every release file: gh attestation verify <file> --repo davidamunga/tie
       - uses: actions/attest@v4
+        if: steps.tag.outputs.version != ''
         with:
           subject-checksums: ./dist/checksums.txt

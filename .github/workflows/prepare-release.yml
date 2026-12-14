@@ -1,0 +1,73 @@
+name: prepare release
+
+# Run by hand (Actions → prepare release → Run workflow) when you want to release. It collects
+# every changeset on main into one "Release vX.Y.Z" pull request: `changeset version` bumps
+# version.txt, adds the changesets to CHANGELOG.md and removes them, on the release/next branch.
+# Merging that pull request releases tie (see release.yml). Running it again replaces the pull
+# request's contents with main's current changesets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # push release/next
+  pull-requests: write # open and update the release pull request
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: true
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for changesets
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run prepare release on main, not $GITHUB_REF_NAME."
+            exit 1
+          fi
+          if ! ls .changeset/*.md >/dev/null 2>&1; then
+            echo "::error::main has no changesets, so there is nothing to release. Merge pull requests with changesets first."
+            exit 1
+          fi
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Version
+        run: |
+          go install github.com/jakoblorz/go-changesets/cmd/changeset@v0.0.9
+          changeset version --project tie
+          echo "VERSION=$(cat version.txt)" >> "$GITHUB_ENV"
+      - name: Open or update the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # This version's section of CHANGELOG.md is the pull request's description.
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          {
+            echo "Merging this releases tie v$VERSION: the release workflow tags the merge, builds every platform and updates the Homebrew tap."
+            echo
+            echo "The prepare release workflow made this pull request from the changesets on main. Don't edit it: to add later changes, merge them to main and run prepare release again."
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } > "$RUNNER_TEMP/body.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout -B release/next
+          git add -A
+          git commit -q -m "Release v$VERSION"
+          # release/next belongs to this workflow: each run replaces it with a fresh commit on main.
+          git push --force origin release/next
+
+          pr=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "Release v$VERSION" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head release/next --base main --title "Release v$VERSION" --body-file "$RUNNER_TEMP/body.md"
+          fi

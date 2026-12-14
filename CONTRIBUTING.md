@@ -66,18 +66,35 @@ A change to tie.json's keys changes `tie.schema.json` too; a test checks they ma
 
 ## Releasing
 
-1. Version: this bumps `version.txt`, adds the changesets to `CHANGELOG.md` and removes them.
-   ```sh
-   git checkout -b release/vX.Y.Z
-   changeset version --project tie
-   ```
-2. Open a pull request with that and merge it.
-3. Tag the merge on main with the new version:
-   ```sh
-   git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
-   ```
+Releases run on GitHub, and only when you start one. You don't need to run anything locally.
 
-The release workflow checks the tag matches `version.txt`, builds every platform with GoReleaser,
+1. Merge pull requests with changesets into main as usual. Nothing is released yet: the
+   changesets wait on main, so one release can include many pull requests.
+2. When you want to release, open Actions → **prepare release** → **Run workflow**, on main. It
+   runs `changeset version --project tie` on the `release/next` branch, which bumps
+   `version.txt`, adds every changeset to `CHANGELOG.md` and removes them. Then it opens a pull
+   request called "Release vX.Y.Z", with that version's changelog as its description.
+3. Check the pull request, and merge it. The `release` workflow tags the merge with the new
+   version and releases it.
+
+If you merge more pull requests before you merge the release pull request, run **prepare
+release** again: it replaces the release pull request's contents with main's current changesets.
+Do not edit the release pull request by hand.
+
+The release pull request is opened with the workflow's own token, so the `ci` workflow does not
+run on it. The release build runs `go test ./...` before it publishes anything. The workflow needs
+the repository setting "Allow GitHub Actions to create and approve pull requests" (Settings →
+Actions → General → Workflow permissions).
+
+To release without the pull request, for example to release again after a failed run, run the
+`release` workflow from the Actions tab (it releases `version.txt` if that version has no tag), or
+push the tag yourself:
+
+```sh
+git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
+```
+
+The release workflow checks that the tag matches `version.txt`, builds every platform with GoReleaser,
 publishes a GitHub release with that version's `CHANGELOG.md` section as its notes and
 `tie.schema.json` attached, and updates the Homebrew tap. It needs a `HOMEBREW_TAP_TOKEN` repo
 secret that can push to `davidamunga/homebrew-tap`. It also attaches `.deb`, `.rpm` and `.apk` packages and
