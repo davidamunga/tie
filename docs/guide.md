@@ -119,6 +119,70 @@ major × 1000000 + minor × 1000 + patch
 For example, version 2.4.0 has the build number 2004000. A new version always has a larger build
 number.
 
+### Connect the builds to the version files
+
+Xcode and Gradle do not read the version files until you connect them. If you do not connect
+them, the build uses a different version, and no tool tells you. `tie doctor` shows the lines
+for each app, with the paths of your repository. This section shows the same lines.
+
+On iOS, make `Version.xcconfig` the base configuration file of the app target, for each build
+configuration:
+
+| Project | Change |
+|---|---|
+| `.xcodeproj` | Add `Version.xcconfig` to the project, with no target. Then select the project, open **Info → Configurations**, and select `Version.xcconfig` for the app target in each configuration. |
+| XcodeGen | In `project.yml`, add `configFiles: {Debug: Notes/Version.xcconfig, Release: Notes/Version.xcconfig}` to the target. |
+| Tuist | In `Project.swift`, add `settings: .settings(configurations: [.debug(name: "Debug", xcconfig: "Notes/Version.xcconfig"), .release(name: "Release", xcconfig: "Notes/Version.xcconfig")])` to the target. |
+| A target that has an `.xcconfig` file | Add `#include "Version.xcconfig"` to that file, with the path from that file. |
+
+The `Info.plist` of the app must use `$(MARKETING_VERSION)` and `$(CURRENT_PROJECT_VERSION)`. A
+new Xcode project does this. `tie check` shows a literal version in `Info.plist`.
+
+On Android, read `version.properties` in the `build.gradle.kts` file of the app module:
+
+```kotlin
+// tie: the version comes from version.properties, which tie sync writes.
+val tieVersion = file("version.properties").readLines()
+    .filter { "=" in it && !it.startsWith("#") }
+    .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }
+
+android {
+    defaultConfig {
+        versionName = tieVersion.getValue("versionName")
+        versionCode = (findProperty("tie.versionCode") as String?)?.toInt()
+            ?: tieVersion.getValue("versionCode").toInt()
+    }
+}
+```
+
+For a `build.gradle` file in Groovy, use these lines:
+
+```groovy
+// tie: the version comes from version.properties, which tie sync writes.
+def tieVersion = new Properties()
+file('version.properties').withInputStream { tieVersion.load(it) }
+
+android {
+    defaultConfig {
+        versionName tieVersion.getProperty('versionName')
+        versionCode((findProperty('tie.versionCode') ?: tieVersion.getProperty('versionCode')).toInteger())
+    }
+}
+```
+
+### Release one app alone
+
+The iOS app and the Android app can have different versions. For example, to release a fix for
+Android only:
+
+```sh
+tie bump patch notes --platform android   # iOS stays at 2.4.0. Android changes to 2.4.1.
+```
+
+`tie check` continues to pass, because each version file agrees with `versions.json`. The next
+`tie bump minor` or `tie bump major` without `--platform` gives the two apps the same version
+again. For example, iOS 2.4.0 and Android 2.4.1 both change to 2.5.0.
+
 ### Build numbers from CI
 
 CI can set a different build number when it builds the app. This does not change a file. Thus,
@@ -271,6 +335,44 @@ pluralStringResource(R.plurals.app_notes, count, count)
 
 For a plural, give `count` two times: the first selects the plural form, and the second goes into
 `{{count}}`.
+
+### Special characters
+
+Write the text as it shows in the app. tie escapes the characters for each platform:
+
+| You write | Android | iOS |
+|---|---|---|
+| `Don't` | `Don\'t` | `Don't` |
+| `"this"` | `\"this\"` | `"this"` |
+| `&` and `<b>` | `&amp;` and `&lt;b&gt;` | `&` and `<b>` |
+| `100%` in a string with a placeholder | `100%%` | `100%%` |
+
+Do not escape the characters in `strings/`. If you do, the app shows the escape characters.
+
+### Missing translations
+
+If a locale does not translate a key, the app shows the text of the base locale. `tie sync` shows
+the keys that use the base text:
+
+```
+! strings/fr: 1 key falls back to en-US (app.title)
+```
+
+This is a warning, not an error. `tie check` continues to pass.
+
+### Comments for translators
+
+Put a comment for each key in `comments/<area>.json`. tie writes the comment into the `comment`
+field of the key in `Tie.xcstrings`, and into an XML comment above the string in
+`tie_strings.xml`. Translators and translation tools see the comment on the two platforms.
+
+### i18next features that tie does not support
+
+These features stop `tie sync` with an error that names the file and the key:
+
+- Nesting, for example `$t(app.save)`. Write the full text in each key.
+- Format hints, for example `{{name, uppercase}}` or `{{price, currency}}`. Format the value in
+  the app, and then give the text.
 
 ### Platform-only keys
 
@@ -472,6 +574,27 @@ Each app repository has its own `tie.json` for one platform. Its sources point i
 `versions.json` contains the versions of the two platforms. Each repository changes only the
 version of its own platform.
 
+## Add the generated files to the Xcode project
+
+Xcode builds only the files that are in the project. tie writes these files on iOS:
+
+- `Version.xcconfig`, in the folder of each app.
+- `Tie.xcstrings`, or `.strings` and `.stringsdict` files, in `strings.ios.out`.
+- `InfoPlist.xcstrings`, in the folder of each app, if you have `ios.infoPlist.` keys.
+- The app icon set in the asset catalog. The asset catalog is already in the project, so you do
+  not add the icon set.
+
+How you add the files depends on the project:
+
+| Project | Step |
+|---|---|
+| Xcode 16 or later, with folders | The folder adds its new files to the target. No step is necessary. |
+| XcodeGen or Tuist | The `sources` or `resources` paths of the target add the files, if the paths include the folder. Generate the project again. |
+| `.xcodeproj` with groups | Add each file to the project one time. Drag `Tie.xcstrings` into the group, and select the app target. Add `Version.xcconfig` with no target (see [Connect the builds to the version files](#connect-the-builds-to-the-version-files)). |
+
+`tie check` cannot find a file that is not in the project. Do this step one time when you start
+to use tie, and one time when tie writes a file in a new folder.
+
 ## tie.json reference
 
 This example shows a full `tie.json` file:
@@ -589,6 +712,54 @@ For each problem, `tie check` shows the file and the command that corrects it.
 
 tie does not replace a foreign file. To replace a foreign file, use `--force` with the command,
 for example `tie sync strings --force`.
+
+`tie check` gives each file one of these states:
+
+| State | Meaning | Fix |
+|---|---|---|
+| `unchanged` | The file agrees with its source. | None. |
+| `missing` | The file does not exist. | `tie sync` |
+| `stale` | The source changed after tie wrote the file. | `tie sync` |
+| `edited` | A person changed the file after tie wrote it. | Change the source, then `tie sync`. |
+| `foreign` | The file exists, but tie did not write it. | `tie sync --force`, or remove the file. |
+| `extra` | tie wrote the file, but does not write it now. | `tie sync` deletes it. |
+| `overridden` | A project setting replaces a value from tie. | The edit that `tie check` shows. |
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | No problems. |
+| 1 | `tie check` or `tie doctor` found problems, or the command stopped with an error. |
+| 2 | The command or an option is not correct. |
+
+Use the exit code in CI. A failed `tie check` stops the job.
+
+### Output
+
+In a terminal, tie shows `✓` in green, `✗` in red, `!` in yellow, and each fix (`→`) in cyan. tie
+does not use colors when the output goes to a file or a pipe, with `--json`, or when the
+`NO_COLOR` environment variable is set.
+
+With `--json`, `tie check` gives each file with its state, and the fix for each problem:
+
+```json
+{
+  "ok": false,
+  "files": [
+    { "path": "android/app/version.properties", "status": "unchanged", "owner": "versions" },
+    {
+      "path": "ios/Notes/Version.xcconfig",
+      "status": "edited",
+      "owner": "versions",
+      "detail": "changed by hand since tie wrote it; edit the sources instead",
+      "fix": "run tie sync versions"
+    }
+  ]
+}
+```
+
+### Options
 
 All commands accept these options:
 
