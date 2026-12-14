@@ -1,0 +1,24 @@
+/* tie's colours: ink, paper, iOS blue and Android green (the same as the demo GIF). */
+:root {
+  --vp-c-brand-1: #1f6fd6;
+  --vp-c-brand-2: #3b82e0;
+  --vp-c-brand-3: #4c9dff;
+  --vp-c-brand-soft: rgba(76, 157, 255, 0.14);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #4c9dff 20%, #3ddc84 80%);
+}
+
+.dark {
+  --vp-c-bg: #15171c;
+  --vp-c-bg-alt: #1b1e24;
+  --vp-c-brand-1: #4c9dff;
+  --vp-c-brand-2: #7ab6ff;
+  --vp-c-brand-3: #4c9dff;
+}
+
+.demo {
+  display: block;
+  max-width: 100%;
+  margin: 8px auto 0;
+  border-radius: 12px;
+}

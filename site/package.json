@@ -1,0 +1,14 @@
+{
+  "name": "tie-site",
+  "private": true,
+  "description": "The tie documentation site. It renders the Markdown in ../docs; edit the pages there.",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
