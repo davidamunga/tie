@@ -35,6 +35,22 @@ the Android SDK; xcodegen and tuist for theirs, or that fixture's iOS build is s
 scripts/build-fixtures.sh            # or name fixtures: scripts/build-fixtures.sh xcodeproj
 ```
 
+## Documentation
+
+The guide is in `docs/guide/`, one page per topic, and `docs/index.md` is the home page of the
+site. The site in `site/` renders these files, so edit them in `docs/`, not in `site/`. To see
+the site on your computer (needs Node):
+
+```sh
+cd site
+npm ci
+npm run dev
+```
+
+The `site` workflow builds the site for each pull request that changes `docs/` or `site/`, and
+fails on a dead link between the pages. A merge to `main` deploys it to
+<https://davidamunga.github.io/tie/>. A change to the docs only needs no changeset.
+
 ## Changesets
 
 Every pull request that changes tie's behavior adds a changeset: a short note in `.changeset/` that

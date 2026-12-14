@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  The social image of the site (docs/assets/og.png), 1200 x 630. After a change, render it with
+  npm run og (needs Google Chrome).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url(../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: Mono; src: url(../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 100 800; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    background: #f5f3ee;
+    color: #15171c;
+    font-family: Inter, sans-serif;
+    padding: 72px 80px 64px;
+    display: grid;
+    grid-template-columns: 1fr 330px;
+    column-gap: 40px;
+    position: relative;
+  }
+  /* A two-colour rule along the bottom: iOS, then Android. */
+  body::after {
+    content: '';
+    position: absolute; left: 0; right: 0; bottom: 0; height: 10px;
+    background: linear-gradient(90deg, #007aff 50%, #3ddc84 50%);
+  }
+  .text { display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 34px; letter-spacing: -0.03em; }
+  .brand svg { width: 52px; height: 52px; }
+  h1 { margin-top: 48px; font-size: 76px; line-height: 0.98; font-weight: 750; letter-spacing: -0.045em; }
+  p { margin-top: 28px; font-size: 27px; line-height: 1.4; color: #4a4c52; max-width: 600px; }
+  .url { margin-top: auto; font-family: Mono, monospace; font-size: 22px; color: #75767a; }
+  .art { display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+  .art svg { width: 100%; height: auto; }
+  .files { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; font-family: Mono, monospace; font-size: 14px; }
+  .files span { padding: 5px 8px; border-radius: 6px; justify-self: start; }
+  .ios { background: rgba(0,122,255,.10); color: #005ec4; }
+  .android { background: rgba(61,220,132,.18); color: #12733d; justify-self: end !important; }
+</style>
+</head>
+<body>
+  <div class="text">
+    <div class="brand">
+      <svg viewBox="0 0 120 120"><path d="M11 34C11 27.3 14 25.3 20 28C28.7 36.7 36 42.3 42 45C44.7 46 46 48 46 51V69C46 72 44.7 74 42 75C36 77.7 28.7 83.3 20 92C14 94.7 11 92.7 11 86V34Z" fill="#007AFF"/><path d="M109 34C109 27.3 106 25.3 100 28C91.3 36.7 84 42.3 78 45C75.3 46 74 48 74 51V69C74 72 75.3 74 78 75C84 77.7 91.3 83.3 100 92C106 94.7 109 92.7 109 86V34Z" fill="#3DDC84"/><path d="M62 45H58C53.6 45 50 48.6 50 53V67C50 71.4 53.6 75 58 75H62C66.4 75 70 71.4 70 67V53C70 48.6 66.4 45 62 45Z" fill="#15171C"/></svg>
+      tie
+    </div>
+    <h1>Two native apps,<br>in step.</h1>
+    <p>One source for the versions, strings and icons that your iOS and Android apps share.</p>
+    <div class="url">davidamunga.github.io/tie</div>
+  </div>
+  <div class="art">
+    <svg viewBox="8 22 104 76"><path d="M11 34C11 27.3333 14 25.3333 20 28C28.6667 36.6667 36 42.3333 42 45C44.6667 46 46 48 46 51V69C46 72 44.6667 74 42 75C36 77.6667 28.6667 83.3333 20 92C14 94.6667 11 92.6667 11 86V34Z" fill="#007AFF"/><path d="M109 34C109 27.3333 106 25.3333 100 28C91.3333 36.6667 84 42.3333 78 45C75.3333 46 74 48 74 51V69C74 72 75.3333 74 78 75C84 77.6667 91.3333 83.3333 100 92C106 94.6667 109 92.6667 109 86V34Z" fill="#3DDC84"/><path d="M62 45H58C53.5817 45 50 48.5817 50 53V67C50 71.4183 53.5817 75 58 75H62C66.4183 75 70 71.4183 70 67V53C70 48.5817 66.4183 45 62 45Z" fill="#15171C"/></svg>
+    <div class="files">
+      <span class="ios">Version.xcconfig</span><span class="android">version.properties</span>
+      <span class="ios">Tie.xcstrings</span><span class="android">tie_strings.xml</span>
+      <span class="ios">AppIcon</span><span class="android">mipmap-*</span>
+    </div>
+  </div>
+</body>
+</html>

@@ -170,10 +170,16 @@ All commands accept these options:
 
 ## Documentation
 
-- [Guide](docs/guide.md): all the sources, commands and settings.
-- [Adopt tie in a current project](docs/guide.md#adopt-tie-in-a-current-project): the
-  procedure, one pull request at a time.
-- [tie.json reference](docs/guide.md#tiejson-reference): all the settings.
+The documentation is on the web at <https://davidamunga.github.io/tie/>, and in
+[docs/guide/](docs/guide/README.md):
+
+- [Set up tie](docs/guide/setup.md): how `tie init` finds the apps, and how to
+  [adopt tie in a current project](docs/guide/setup.md#adopt-tie-in-a-current-project), one pull
+  request at a time.
+- [Versions](docs/guide/versions.md), [Strings](docs/guide/strings.md) and
+  [Icons](docs/guide/icons.md): the sources, the generated files and how the apps use them.
+- [Generated files and tie check](docs/guide/check.md): states, exit codes and output.
+- [tie.json reference](docs/guide/reference.md): all the settings.
   `tie.schema.json` gives completion and checks in your editor.
 - [CHANGELOG.md](CHANGELOG.md): the changes in each release.
 

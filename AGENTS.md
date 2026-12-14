@@ -38,6 +38,8 @@ and why.
 | `internal/doctor` | `tie doctor`'s checks. |
 | `testdata/` | Small real projects tests run against: `ios-only`, `android-only`, `both`, and `e2e/`. |
 | `cmd/tie/testdata/` | Golden output. Never edit by hand: rewrite with `-update`. |
+| `docs/guide/` | The guide, one page per topic. Edit the docs here: GitHub shows these files, and the site renders them. |
+| `site/` | The documentation site (VitePress). It renders `docs/`; it holds only the config, the theme and its npm packages. |
 | `docs/spikes/` | Experiments that settled a design question, with their results. |
 
 ## Rules that keep tie trustworthy
