@@ -139,7 +139,7 @@ $ tie check
 
 | Command | Function |
 |---|---|
-| `tie init` | Finds the apps from their project files. Writes `tie.json`, and `versions.json` if it does not exist. If `tie.json` has apps for one platform only, it adds the apps of the other platform. |
+| `tie init` | Finds the apps from their project files. Writes `tie.json`, and `versions.json` if it does not exist. If `tie.json` has apps for one platform only, it adds the apps of the other platform. With `--ios <path>` or `--android <path>`, it uses those projects (give the flag once for each project), or adds their apps to an existing `tie.json`. |
 | `tie sync [versions\|strings\|icons]` | Writes the files of each platform from the sources: the version files, the strings and all the icon sizes. With no area, it writes all the areas in `tie.json`. |
 | `tie bump major\|minor\|patch\|<version> [<app>]` | Changes a version in `versions.json`, then writes the version files. |
 | `tie import versions\|strings\|icons` | Moves the current versions, strings or icons of the apps into the sources of tie. The strings keep their names. |
