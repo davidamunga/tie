@@ -2,6 +2,9 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/davidamunga/tie'
+const site = 'https://davidamunga.github.io/tie/'
+const siteDescription =
+  'Keep what a native iOS app and a native Android app share in one place: versions, strings and icons.'
 const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
 // The logo, the mark and the demo GIF are served from docs/assets, the folder the README uses.
 const assets = fileURLToPath(new URL('../../docs/assets/', import.meta.url))
@@ -10,8 +13,7 @@ const assets = fileURLToPath(new URL('../../docs/assets/', import.meta.url))
 // GitHub shows. Edit the pages in docs/, not here.
 export default defineConfig({
   title: 'tie',
-  description:
-    'Keep what a native iOS app and a native Android app share in one place: versions, strings and icons.',
+  description: siteDescription,
   base: '/tie/',
   srcDir: '../docs',
   srcExclude: ['guide.md', 'spikes/**', 'promo/**', 'demo/**'],
@@ -32,7 +34,30 @@ export default defineConfig({
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/tie/tie-mark.svg' }],
     ['meta', { name: 'theme-color', content: '#F5F3EE' }],
+    // The image that links show in social apps and chats. Its source is site/og/og.html.
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'tie' }],
+    ['meta', { property: 'og:image', content: `${site}og.png` }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { property: 'og:image:alt', content: 'tie: two native apps, in step.' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: `${site}og.png` }],
   ],
+  // Each page also gets its own title, description and address in the link preview.
+  transformPageData(page) {
+    const title = page.frontmatter.layout === 'home' ? 'tie: two native apps, in step' : `${page.title} | tie`
+    const description = page.frontmatter.description || page.description || siteDescription
+    const url = `${site}${page.relativePath.replace(/(^|\/)(index|README)\.md$/, '$1').replace(/\.md$/, '')}`
+    page.frontmatter.head ??= []
+    page.frontmatter.head.push(
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { name: 'twitter:title', content: title }],
+      ['meta', { name: 'twitter:description', content: description }],
+    )
+  },
   markdown: {
     config(md) {
       // Links from the guide to the repo's own files (README, CHANGELOG) go to GitHub.
