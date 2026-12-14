@@ -242,12 +242,16 @@ These rules apply to placeholders:
 The key stays the same, and the table is `Tie`:
 
 ```swift
-let greeting = String(format: String(localized: "app.greeting", table: "Tie"), name)
-let invite = String(format: String(localized: "app.invite", table: "Tie"), name, listName)
-let notes = String(format: String(localized: "app.notes", table: "Tie"), count)
+let greeting = String.localizedStringWithFormat(String(localized: "app.greeting", table: "Tie"), name)
+let invite = String.localizedStringWithFormat(String(localized: "app.invite", table: "Tie"), name, listName)
+let notes = String.localizedStringWithFormat(String(localized: "app.notes", table: "Tie"), count)
 
 Text(invite) // SwiftUI
 ```
+
+Use `String.localizedStringWithFormat`, not `String(format:)`. `String(format:)` uses the plural
+rules of English. In languages with more plural forms, it then shows the wrong form. For example,
+in Polish it shows `5 notatki` in place of `5 notatek`.
 
 Do not use string interpolation in the key, for example `Text("app.invite \(name)")`. Swift then
 looks for the key `app.invite %@`, and that key does not exist.
