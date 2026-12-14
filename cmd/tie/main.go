@@ -127,7 +127,15 @@ type usageError struct{ error }
 var errSilent = errors.New("")
 
 func main() {
+	var marks *markWriter
+	if wantColor(os.Stdout) {
+		marks = &markWriter{w: os.Stdout}
+		stdout = marks
+	}
 	err := run(os.Args[1:])
+	if marks != nil {
+		marks.Flush()
+	}
 	var ue usageError
 	switch {
 	case err == nil:
