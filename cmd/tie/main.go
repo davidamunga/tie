@@ -54,11 +54,17 @@ starts versions.json from the versions the projects have today. When the repo al
 strings/ or icons/, tie.json uses them; when the projects have their own strings or icons, init
 says which tie import command takes them over.
 
-With a tie.json that has apps for one platform only, init finds the other platform's apps and
-adds them.
+Folder names don't matter. tie doesn't search build/, vendor/, dependency and hidden folders,
+or folders more than 5 levels down: when a platform has no app, init names the projects it
+skipped there, with the command that uses them.
 
-  --ios <path>       the iOS project to use, when there is more than one
-  --android <path>   the Android project to use, when there is more than one
+With a tie.json that has apps for one platform only, init finds the other platform's apps and
+adds them. With a tie.json and --ios or --android, init adds the apps of those projects.
+
+  --ios <path>       an iOS project to use: a folder, .xcodeproj, project.yml or Project.swift.
+                     Pass it once for each project.
+  --android <path>   an Android project to use: a folder or settings.gradle(.kts). Pass it
+                     once for each project.
   --dry-run          print tie.json instead of writing it
 `,
 	"sync": `Usage: tie sync [versions|strings|icons]... [--force]

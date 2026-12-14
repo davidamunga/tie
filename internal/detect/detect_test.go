@@ -128,7 +128,7 @@ func TestAmbiguousProjects(t *testing.T) {
 		t.Errorf("error doesn't say how to choose: %v", err)
 	}
 
-	res, err := Find(root, Options{Android: "two"})
+	res, err := Find(root, Options{Android: []string{"two"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,5 +313,51 @@ func TestAppName(t *testing.T) {
 		if got := AppName(id); got != want {
 			t.Errorf("AppName(%q) = %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestSkippedProjectsAreNamed(t *testing.T) {
+	root := t.TempDir()
+	app := "plugins { id 'com.android.application' }\nandroid { defaultConfig { applicationId \"com.example.deep\" } }"
+	mkfile(t, root, "a/b/c/d/e/droid/settings.gradle", "")
+	mkfile(t, root, "a/b/c/d/e/droid/app/build.gradle", app)
+	mkfile(t, root, "vendor/apple/App.xcodeproj/project.pbxproj", "")
+
+	res, err := Find(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Join(res.Notes, "\n")
+	for _, want := range []string{
+		"a/b/c/d/e/droid: not searched, because it's more than 5 folders down. If it's your app, run tie init --android a/b/c/d/e/droid",
+		"vendor/apple/App.xcodeproj: not searched, because tie doesn't search vendor folders",
+	} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("no note %q in:\n%s", want, notes)
+		}
+	}
+
+	res, err = Find(root, Options{Android: []string{"a/b/c/d/e/droid"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Android) != 1 || strings.Contains(strings.Join(res.Notes, "\n"), "droid: not searched") {
+		t.Errorf("--android: apps %+v, notes %v", res.Android, res.Notes)
+	}
+}
+
+func TestSeveralProjectsWhenChosen(t *testing.T) {
+	root := t.TempDir()
+	app := `android { defaultConfig { applicationId "com.example.%s" } }` + "\nplugins { id 'com.android.application' }"
+	for _, name := range []string{"one", "two"} {
+		mkfile(t, root, name+"/settings.gradle", "")
+		mkfile(t, root, name+"/app/build.gradle", strings.Replace(app, "%s", name, 1))
+	}
+	res, err := Find(root, Options{Android: []string{"one", "two", "one"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Android) != 2 || res.Android[0].App.ID != "com.example.one" || res.Android[1].App.ID != "com.example.two" {
+		t.Fatalf("apps: %+v", res.Android)
 	}
 }

@@ -30,10 +30,14 @@ var skipDirs = map[string]bool{
 	"Build": true, "vendor": true, "Tuist": true,
 }
 
+// lookInside are the skipped folders that can hold a project of the repo's own. When a platform
+// has no app, detection looks in them, and in folders below maxDepth, to say what it skipped.
+var lookInside = map[string]bool{"build": true, "Build": true, "vendor": true}
+
 type Options struct {
-	// IOS and Android, when set, are the project to use for that platform (a folder, an
+	// IOS and Android, when set, are the projects to use for that platform (a folder, an
 	// .xcodeproj, project.yml, Project.swift or settings.gradle(.kts)), instead of searching.
-	IOS, Android string
+	IOS, Android []string
 	// Platforms limits detection to "ios" or "android"; empty means both.
 	Platforms []string
 }
@@ -64,7 +68,7 @@ type AmbiguousError struct {
 }
 
 func (e *AmbiguousError) Error() string {
-	return fmt.Sprintf("found %d %s projects with apps: %s. Pass --%s <path> to choose one",
+	return fmt.Sprintf("found %d %s projects with apps: %s. Pass --%s <path> to choose one, or pass it once for each project to use",
 		len(e.Candidates), e.Platform, strings.Join(e.Candidates, ", "), e.Platform)
 }
 
@@ -91,7 +95,11 @@ func Find(root string, opt Options) (*Result, error) {
 
 // walk calls fn for every file and folder under root, to maxDepth, skipping skipDirs and the
 // insides of Xcode bundles.
-func walk(root string, fn func(path string, d fs.DirEntry)) {
+func walk(root string, fn func(path string, d fs.DirEntry)) { walkSkipping(root, fn, nil) }
+
+// walkSkipping is walk, and calls skipped for each folder in lookInside, and each folder at
+// maxDepth, that it doesn't search.
+func walkSkipping(root string, fn func(path string, d fs.DirEntry), skipped func(path, why string)) {
 	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if d != nil && d.IsDir() {
@@ -103,6 +111,13 @@ func walk(root string, fn func(path string, d fs.DirEntry)) {
 		depth := strings.Count(rel, string(filepath.Separator))
 		if d.IsDir() && p != root {
 			if skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".") || depth >= maxDepth {
+				if skipped != nil && !strings.HasPrefix(d.Name(), ".") {
+					if lookInside[d.Name()] {
+						skipped(p, "tie doesn't search "+d.Name()+" folders")
+					} else if depth >= maxDepth && !skipDirs[d.Name()] {
+						skipped(p, fmt.Sprintf("it's more than %d folders down", maxDepth))
+					}
+				}
 				return fs.SkipDir
 			}
 			fn(p, d)
@@ -132,40 +147,21 @@ type iosProject struct {
 	kind iosproj.Kind
 }
 
-func findIOS(root, override string, res *Result) error {
+func findIOS(root string, overrides []string, res *Result) error {
 	var projects []iosProject
-	if override != "" {
-		p, err := iosOverride(root, override)
-		if err != nil {
-			return err
+	var skipped []skippedDir
+	if len(overrides) > 0 {
+		for _, o := range overrides {
+			p, err := iosOverride(root, o)
+			if err != nil {
+				return err
+			}
+			if !slices.Contains(projects, p) {
+				projects = append(projects, p)
+			}
 		}
-		projects = []iosProject{p}
 	} else {
-		// A folder with project.yml or Project.swift is that generator's project; an .xcodeproj
-		// next to it is its output, so it isn't a project of its own.
-		generated := map[string]bool{}
-		var xcodeprojs []iosProject
-		walk(root, func(p string, d fs.DirEntry) {
-			dir := filepath.Dir(p)
-			switch {
-			case d.Name() == "project.yml" && !d.IsDir() && contains(p, "targets:"):
-				projects = append(projects, iosProject{p, iosproj.XcodeGen})
-				generated[dir] = true
-			case d.Name() == "Project.swift" && !d.IsDir():
-				projects = append(projects, iosProject{p, iosproj.Tuist})
-				generated[dir] = true
-			case d.IsDir() && filepath.Ext(d.Name()) == ".xcodeproj":
-				xcodeprojs = append(xcodeprojs, iosProject{p, iosproj.XcodeProj})
-			}
-		})
-		for _, x := range xcodeprojs {
-			if generated[filepath.Dir(x.file)] {
-				logger().Debug("skipped", "path", rel(root, x.file), "reason", "XcodeGen or Tuist generates it from the project file beside it")
-				continue
-			}
-			projects = append(projects, x)
-		}
-		sort.Slice(projects, func(i, j int) bool { return projects[i].file < projects[j].file })
+		projects = iosProjects(root, func(p, why string) { skipped = append(skipped, skippedDir{p, why}) }, true)
 	}
 
 	var withApps []string
@@ -173,7 +169,7 @@ func findIOS(root, override string, res *Result) error {
 	for _, p := range projects {
 		apps, notes, err := readIOS(root, p)
 		if err != nil {
-			if override != "" {
+			if len(overrides) > 0 {
 				return err
 			}
 			logger().Debug("skipped", "path", rel(root, p.file), "reason", "tie couldn't read it", "error", err)
@@ -191,11 +187,61 @@ func findIOS(root, override string, res *Result) error {
 		found = append(found, apps...)
 		res.Notes = append(res.Notes, notes...)
 	}
-	if len(withApps) > 1 {
+	if len(withApps) > 1 && len(overrides) == 0 {
 		return &AmbiguousError{"ios", withApps}
 	}
 	res.IOS = found
+	if len(found) == 0 {
+		for _, s := range skipped {
+			for _, p := range iosProjects(s.path, nil, false) {
+				res.Notes = append(res.Notes, skippedNote(root, p.file, s.why, "ios"))
+			}
+		}
+	}
 	return nil
+}
+
+// iosProjects finds the iOS projects under dir. Without logSkips it logs nothing: it is looking
+// in a folder that detection skipped.
+func iosProjects(dir string, skipped func(path, why string), logSkips bool) []iosProject {
+	// A folder with project.yml or Project.swift is that generator's project; an .xcodeproj
+	// next to it is its output, so it isn't a project of its own.
+	var projects, xcodeprojs []iosProject
+	generated := map[string]bool{}
+	walkSkipping(dir, func(p string, d fs.DirEntry) {
+		parent := filepath.Dir(p)
+		switch {
+		case d.Name() == "project.yml" && !d.IsDir() && contains(p, "targets:"):
+			projects = append(projects, iosProject{p, iosproj.XcodeGen})
+			generated[parent] = true
+		case d.Name() == "Project.swift" && !d.IsDir():
+			projects = append(projects, iosProject{p, iosproj.Tuist})
+			generated[parent] = true
+		case d.IsDir() && filepath.Ext(d.Name()) == ".xcodeproj":
+			xcodeprojs = append(xcodeprojs, iosProject{p, iosproj.XcodeProj})
+		}
+	}, skipped)
+	for _, x := range xcodeprojs {
+		if generated[filepath.Dir(x.file)] {
+			if logSkips {
+				logger().Debug("skipped", "path", rel(dir, x.file), "reason", "XcodeGen or Tuist generates it from the project file beside it")
+			}
+			continue
+		}
+		projects = append(projects, x)
+	}
+	sort.Slice(projects, func(i, j int) bool { return projects[i].file < projects[j].file })
+	return projects
+}
+
+// skippedDir is a folder detection didn't search, and why.
+type skippedDir struct{ path, why string }
+
+// skippedNote tells the user about a project in a folder detection didn't search.
+func skippedNote(root, file, why, platform string) string {
+	r := rel(root, file)
+	logger().Info("skipped", "path", r, "reason", why)
+	return fmt.Sprintf("%s: not searched, because %s. If it's your app, run tie init --%s %s", r, why, platform, r)
 }
 
 func iosOverride(root, path string) (iosProject, error) {
@@ -348,37 +394,21 @@ var (
 	namespaceRe = regexp.MustCompile(`\bnamespace\s*(?:=\s*)?["']([^"']+)["']`)
 )
 
-func findAndroid(root, override string, res *Result) error {
+func findAndroid(root string, overrides []string, res *Result) error {
 	var settings []string
-	if override != "" {
-		s, err := androidOverride(root, override)
-		if err != nil {
-			return err
+	var skipped []skippedDir
+	if len(overrides) > 0 {
+		for _, o := range overrides {
+			s, err := androidOverride(root, o)
+			if err != nil {
+				return err
+			}
+			if !slices.Contains(settings, s) {
+				settings = append(settings, s)
+			}
 		}
-		settings = []string{s}
 	} else {
-		walk(root, func(p string, d fs.DirEntry) {
-			if !d.IsDir() && (d.Name() == "settings.gradle" || d.Name() == "settings.gradle.kts") {
-				settings = append(settings, p)
-			}
-		})
-		sort.Strings(settings)
-		// A settings file inside another project's folder is an included build (build-logic).
-		var top []string
-		for _, s := range settings {
-			nested := false
-			for _, t := range top {
-				if strings.HasPrefix(s, filepath.Dir(t)+string(filepath.Separator)) {
-					nested = true
-				}
-			}
-			if nested {
-				logger().Debug("skipped", "path", rel(root, s), "reason", "an included build of the Gradle project above it")
-				continue
-			}
-			top = append(top, s)
-		}
-		settings = top
+		settings = gradleProjects(root, func(p, why string) { skipped = append(skipped, skippedDir{p, why}) }, true)
 	}
 
 	var withApps []string
@@ -396,11 +426,50 @@ func findAndroid(root, override string, res *Result) error {
 		found = append(found, apps...)
 		res.Notes = append(res.Notes, notes...)
 	}
-	if len(withApps) > 1 {
+	if len(withApps) > 1 && len(overrides) == 0 {
 		return &AmbiguousError{"android", withApps}
 	}
 	res.Android = found
+	if len(found) == 0 {
+		for _, s := range skipped {
+			for _, p := range gradleProjects(s.path, nil, false) {
+				if apps, _ := readAndroid(root, p); len(apps) > 0 {
+					res.Notes = append(res.Notes, skippedNote(root, filepath.Dir(p), s.why, "android"))
+				}
+			}
+		}
+	}
 	return nil
+}
+
+// gradleProjects finds the settings files of the Gradle projects under dir, leaving out
+// included builds. Without logSkips it logs nothing: it is looking in a folder detection skipped.
+func gradleProjects(dir string, skipped func(path, why string), logSkips bool) []string {
+	var settings []string
+	walkSkipping(dir, func(p string, d fs.DirEntry) {
+		if !d.IsDir() && (d.Name() == "settings.gradle" || d.Name() == "settings.gradle.kts") {
+			settings = append(settings, p)
+		}
+	}, skipped)
+	sort.Strings(settings)
+	// A settings file inside another project's folder is an included build (build-logic).
+	var top []string
+	for _, s := range settings {
+		nested := false
+		for _, t := range top {
+			if strings.HasPrefix(s, filepath.Dir(t)+string(filepath.Separator)) {
+				nested = true
+			}
+		}
+		if nested {
+			if logSkips {
+				logger().Debug("skipped", "path", rel(dir, s), "reason", "an included build of the Gradle project above it")
+			}
+			continue
+		}
+		top = append(top, s)
+	}
+	return top
 }
 
 func androidOverride(root, path string) (string, error) {

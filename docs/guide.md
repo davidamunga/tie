@@ -44,8 +44,27 @@ For each app, `tie init` reads these values:
 - The iOS build configurations and the Android build types, with their ID suffixes.
 - The build types from a convention plugin in `build-logic/` or `buildSrc/`.
 
-If tie finds more than one project for a platform, it stops. Use `--ios <path>` or
-`--android <path>` to select the project.
+tie searches up to 5 folders below the root. It does not search these folders:
+
+- Dependencies and caches: `node_modules`, `Pods`, `Carthage`, `DerivedData`, `Tuist` and
+  hidden folders.
+- Build output and vendored code: `build`, `Build` and `vendor`.
+
+If a platform has no app, `tie init` looks in `build`, `Build`, `vendor` and the folders below
+the depth limit. It names each project that it finds there, with the command that uses it.
+
+To select the projects yourself, use `--ios <path>` and `--android <path>`. A path is a folder
+or a project file. Give the flag one time for each project:
+
+```sh
+tie init --ios apps/client --ios apps/admin --android droid
+```
+
+If tie finds more than one project for a platform, it stops. Use the flags to select the
+projects.
+
+To add a project later, run `tie init` with `--ios <path>` or `--android <path>` again. tie adds
+the apps of that project to `tie.json`. It does not change the apps that `tie.json` has.
 
 If the repository already has sources, `tie init` uses them. tie looks for these sources:
 

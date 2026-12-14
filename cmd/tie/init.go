@@ -17,11 +17,11 @@ import (
 
 func initCmd(args []string) error {
 	var c common
-	var iosPath, androidPath string
+	var iosPaths, androidPaths listFlag
 	var dryRun bool
 	fs := newFlags("init", &c)
-	fs.StringVar(&iosPath, "ios", "", "the iOS project to use")
-	fs.StringVar(&androidPath, "android", "", "the Android project to use")
+	fs.Var(&iosPaths, "ios", "an iOS project to use; pass it once for each project")
+	fs.Var(&androidPaths, "android", "an Android project to use; pass it once for each project")
 	fs.BoolVar(&dryRun, "dry-run", false, "print tie.json instead of writing it")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -40,16 +40,20 @@ func initCmd(args []string) error {
 		return err
 	}
 	if _, err := os.Stat(path); err == nil {
-		return initAgain(c, path, iosPath, androidPath, dryRun)
+		return initAgain(c, path, iosPaths, androidPaths, dryRun)
 	}
 	root := filepath.Dir(path)
 
-	res, err := detect.Find(root, detect.Options{IOS: iosPath, Android: androidPath})
+	res, err := detect.Find(root, detect.Options{IOS: iosPaths, Android: androidPaths})
 	if err != nil {
 		return err
 	}
 	if len(res.IOS) == 0 && len(res.Android) == 0 {
-		return errors.New("found no iOS or Android app under " + root + ": run tie init at the repo root, or pass --ios <path> or --android <path>")
+		msg := "found no iOS or Android app under " + root + ": run tie init at the repo root, or pass --ios <path> or --android <path>"
+		for _, n := range res.Notes {
+			msg += "\n  ! " + n
+		}
+		return errors.New(msg)
 	}
 	cfg := &config.Config{Schema: config.SchemaURL, Version: config.Version, Apps: res.Apps()}
 	cfg.Path, cfg.Root = path, root
@@ -97,21 +101,38 @@ func importable(cfg *config.Config) []string {
 	return notes
 }
 
-// initAgain runs when tie.json exists: it adds the apps of the platform tie.json doesn't have yet.
-func initAgain(c common, path, iosPath, androidPath string, dryRun bool) error {
+// listFlag is a flag that can be passed more than once.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ", ") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
+// initAgain runs when tie.json exists. With --ios or --android it adds the apps of those
+// projects; without, it adds the apps of the platform tie.json doesn't have yet.
+func initAgain(c common, path string, iosPaths, androidPaths []string, dryRun bool) error {
 	c.config = path
 	cfg, err := config.Load(path)
 	if err != nil {
 		return err
 	}
+	if len(iosPaths) > 0 || len(androidPaths) > 0 {
+		var platforms []string
+		if len(iosPaths) > 0 {
+			platforms = append(platforms, "ios")
+		}
+		if len(androidPaths) > 0 {
+			platforms = append(platforms, "android")
+		}
+		return initAdd(c, platforms, iosPaths, androidPaths, dryRun, true)
+	}
 	ios, android := cfg.Platforms()
 	switch {
 	case ios && android:
-		return fmt.Errorf("%s already has iOS and Android apps: edit it to add an app, or delete it to start again", rel(cfg, path))
+		return fmt.Errorf("%s already has iOS and Android apps: to add another project's apps, run tie init --ios <path> or tie init --android <path>", rel(cfg, path))
 	case ios:
-		return initAdd(c, "android", iosPath, androidPath, dryRun)
+		return initAdd(c, []string{"android"}, nil, nil, dryRun, false)
 	}
-	return initAdd(c, "ios", iosPath, androidPath, dryRun)
+	return initAdd(c, []string{"ios"}, nil, nil, dryRun, false)
 }
 
 // stringsFolders are where repos keep i18next strings, in the order init looks.
@@ -231,41 +252,76 @@ func pluralWord(n int, word string) string {
 	return word + "s"
 }
 
-// initAdd adds a platform's apps to an existing tie.json.
-func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error {
+// initAdd adds apps to an existing tie.json. Without chosen, it adds the apps of a platform
+// tie.json has none of. With chosen, it adds the apps of the projects passed with --ios and
+// --android that tie.json doesn't have yet.
+func initAdd(c common, platforms, iosPaths, androidPaths []string, dryRun, chosen bool) error {
 	cfg, err := config.Load(c.config)
 	if err != nil {
 		return err
 	}
-	for _, name := range cfg.AppNames() {
-		a := cfg.Apps[name]
-		if platform == "ios" && a.IOS != nil || platform == "android" && a.Android != nil {
-			return fmt.Errorf("%s already has %s apps (%s): edit it to add more", cfg.Path, platformName(platform), name)
+	if !chosen {
+		for _, name := range cfg.AppNames() {
+			a := cfg.Apps[name]
+			if hasPlatform(a, platforms[0]) {
+				return fmt.Errorf("%s already has %s apps (%s): to add another project's apps, run tie init --%s <path>", cfg.Path, platformName(platforms[0]), name, platforms[0])
+			}
 		}
 	}
-	res, err := detect.Find(cfg.Root, detect.Options{IOS: iosPath, Android: androidPath, Platforms: []string{platform}})
+	res, err := detect.Find(cfg.Root, detect.Options{IOS: iosPaths, Android: androidPaths, Platforms: platforms})
 	if err != nil {
 		return err
 	}
 
 	type found struct {
-		id      string
-		ios     *config.IOSApp
-		android *config.AndroidApp
+		id       string
+		platform string
+		path     string
+		ios      *config.IOSApp
+		android  *config.AndroidApp
 	}
 	var news []found
+	var already []string
 	for _, a := range res.IOS {
-		news = append(news, found{id: a.App.ID, ios: &a.App})
+		news = append(news, found{id: a.App.ID, platform: "ios", path: a.App.Path, ios: &a.App})
 	}
 	for _, a := range res.Android {
-		news = append(news, found{id: a.App.ID, android: &a.App})
+		news = append(news, found{id: a.App.ID, platform: "android", path: a.App.Path, android: &a.App})
 	}
+	// Leave out the apps tie.json already has.
+	kept := news[:0]
+	for _, f := range news {
+		name := ""
+		for _, n := range cfg.AppNames() {
+			a := cfg.Apps[n]
+			if f.ios != nil && a.IOS != nil && a.IOS.Path == f.path || f.android != nil && a.Android != nil && a.Android.Path == f.path {
+				name = n
+			}
+		}
+		if name != "" {
+			already = append(already, fmt.Sprintf("%s is already in %s, as app %s", f.path, rel(cfg, cfg.Path), name))
+			continue
+		}
+		kept = append(kept, f)
+	}
+	news = kept
 	if len(news) == 0 {
-		flag := "--" + platform
-		return fmt.Errorf("%s exists and has no %s app, and tie found none under %s: to add one, pass %s <path>", rel(cfg, cfg.Path), platformName(platform), cfg.Root, flag)
+		if len(already) > 0 {
+			return fmt.Errorf("nothing to add: %s", strings.Join(already, "; "))
+		}
+		if chosen {
+			return fmt.Errorf("found no app in the projects you passed: pass the folder of an app's .xcodeproj, project.yml, Project.swift or settings.gradle(.kts)")
+		}
+		flag := "--" + platforms[0]
+		msg := fmt.Sprintf("%s exists and has no %s app, and tie found none under %s: to add one, pass %s <path>", rel(cfg, cfg.Path), platformName(platforms[0]), cfg.Root, flag)
+		for _, n := range res.Notes {
+			msg += "\n  ! " + n
+		}
+		return errors.New(msg)
 	}
 
 	var changed []string
+	newApps := false
 	attach := func(name string, f found) {
 		app := cfg.Apps[name]
 		if f.ios != nil {
@@ -276,14 +332,18 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 		cfg.Apps[name] = app
 		changed = append(changed, name)
 	}
-	if len(cfg.Apps) == 1 && len(news) == 1 {
+	if len(cfg.Apps) == 1 && len(news) == 1 && !hasPlatform(cfg.Apps[cfg.AppNames()[0]], news[0].platform) {
 		attach(cfg.AppNames()[0], news[0])
 	} else {
 	next:
 		for _, f := range news {
+			// The same id on the other platform is the same app.
 			for _, name := range cfg.AppNames() {
 				a := cfg.Apps[name]
-				if a.IOS != nil && a.IOS.ID == f.id && f.android != nil || a.Android != nil && a.Android.ID == f.id && f.ios != nil {
+				if hasPlatform(a, f.platform) {
+					continue
+				}
+				if a.IOS != nil && a.IOS.ID == f.id || a.Android != nil && a.Android.ID == f.id {
 					attach(name, f)
 					continue next
 				}
@@ -297,10 +357,11 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 			}
 			cfg.Apps[name] = config.App{}
 			attach(name, f)
+			newApps = true
 		}
 	}
 	sort.Strings(changed)
-	notes := res.Notes
+	notes := append(res.Notes, already...)
 	if cfg.Strings != nil {
 		for _, n := range stringsOuts(cfg) {
 			notes = append(notes, n+": tie sync writes the shared strings there")
@@ -308,9 +369,13 @@ func initAdd(c common, platform, iosPath, androidPath string, dryRun bool) error
 	}
 	next := "tie doctor"
 	if cfg.Versions != nil {
-		next = "add the new platform's version to " + cfg.Versions.Source + ", then tie sync and tie doctor"
+		what := "the new platform's version"
+		if newApps {
+			what = "the new apps' versions"
+		}
+		next = "add " + what + " to " + cfg.Versions.Source + ", then tie sync and tie doctor"
 		if cfg.Versions.Source == versions.Changesets {
-			next = "add versions/<app>-" + platform + "/package.json, then tie sync and tie doctor"
+			next = "add versions/<app>-<platform>/package.json for each new app or platform, then tie sync and tie doctor"
 		}
 	}
 	return finishInit(c, cfg, cfg.Path, notes, dryRun, changed, nil, next)
@@ -397,6 +462,13 @@ func builds(m map[string]config.Build) string {
 		return ""
 	}
 	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+func hasPlatform(a config.App, platform string) bool {
+	if platform == "ios" {
+		return a.IOS != nil
+	}
+	return a.Android != nil
 }
 
 func platformName(p string) string {
