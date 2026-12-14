@@ -3,6 +3,8 @@ import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/davidamunga/tie'
 const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
+// The logo, the mark and the demo GIF are served from docs/assets, the folder the README uses.
+const assets = fileURLToPath(new URL('../../docs/assets/', import.meta.url))
 
 // The site renders the Markdown in docs/, so the guide has one source: the same files that
 // GitHub shows. Edit the pages in docs/, not here.
@@ -20,11 +22,17 @@ export default defineConfig({
   // The pages are in docs/, outside this folder, so imports from them would not find
   // site/node_modules on their own.
   vite: {
+    publicDir: assets,
     resolve: {
       alias: [{ find: /^vue(\/.*)?$/, replacement: `${modules}vue$1` }],
     },
   },
-  head: [['meta', { name: 'theme-color', content: '#15171C' }]],
+  // The site has one look: light, on the paper colour of the logo.
+  appearance: false,
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/tie/tie-mark.svg' }],
+    ['meta', { name: 'theme-color', content: '#F5F3EE' }],
+  ],
   markdown: {
     config(md) {
       // Links from the guide to the repo's own files (README, CHANGELOG) go to GitHub.
@@ -40,6 +48,8 @@ export default defineConfig({
     },
   },
   themeConfig: {
+    logo: { src: '/tie-logo.svg', alt: 'tie' },
+    siteTitle: false,
     nav: [
       { text: 'Guide', link: '/guide/' },
       { text: 'Changelog', link: `${repo}/blob/main/CHANGELOG.md` },
