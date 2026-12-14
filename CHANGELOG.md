@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.3.0 (2026-12-14)
+### Minor Changes
+- In a terminal, tie colours the marks in its output: ✓ green, ✗ red, ! yellow, and the → fix
+  lines cyan. Output to a file or a pipe, `--json`, and `NO_COLOR=1` stay plain.
+- `tie init` takes `--ios` and `--android` more than once, to use several projects for a platform.
+  With a tie.json, `tie init --ios <path>` or `--android <path>` adds that project's apps. When a
+  platform has no app, `tie init` names the projects it skipped in `build/` and `vendor/` folders,
+  or more than 5 folders down, with the command that uses them.
+
 ## 0.2.0 (2026-12-10)
 ### Minor Changes
 - New commands, fewer of them. `tie sync` writes every area (versions, strings, icons) in one run, or the areas you name, and replaces `tie versions`, `tie strings` and `tie icons`. `tie bump minor` (or `major`, `patch`, or a version like `2.4.0`) replaces `tie versions bump` and `tie versions set`. `tie import versions|strings|icons` replaces the three `import` commands. `tie doctor` now also shows the lines a build needs to use tie's versions, in place of `tie versions setup`. `tie init` run again adds the other platform's apps, in place of `tie init --add`, and points to `tie import` when the projects have their own strings or icons. `tie --version` replaces `tie version`, and `tie <command> --help` describes one command. The old commands stop with a message that names their replacement. The "don't edit" header of generated strings and version files now names the new commands, so run `tie sync` once after you upgrade; until then, `tie check` reports those files as stale.
