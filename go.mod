@@ -1,7 +1,10 @@
 module github.com/davidamunga/tie
 
-go 1.24.3
+go 1.26.0
 
-require golang.org/x/image v0.36.0
+require golang.org/x/image v0.49.0
 
-require golang.org/x/text v0.34.0 // indirect
+require (
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
+)
